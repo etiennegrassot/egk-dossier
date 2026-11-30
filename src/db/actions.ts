@@ -73,6 +73,7 @@ export function newProperty(mission_id: string, settings: Settings, rang: number
     dvf_detail: null,
     niveau: 'aucun',
     cout_specifique: null,
+    nego_pct: null,
     renovation_egk: false,
     note_client: '',
     lien_annonce: '',

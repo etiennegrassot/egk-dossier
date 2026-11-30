@@ -61,6 +61,7 @@ export const propertySchema = z.object({
   dvf_detail: z.string().nullable().optional(),
   niveau: z.enum(['aucun', 'embellissement', 'complete', 'premium']),
   cout_specifique: montantOpt,
+  nego_pct: z.number().min(0).max(50).nullable().optional(),
   renovation_egk: z.boolean(),
   note_client: z.string(),
   // Lien tolérant : « www.seloger.com/… » est accepté, « https:// » est ajouté à l'ouverture.

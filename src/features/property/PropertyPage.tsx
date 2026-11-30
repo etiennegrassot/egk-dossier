@@ -109,6 +109,10 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
     [values, property, settings, mission.honoraires, client, rental],
   )
   const coutM2 = coutTravauxM2({ ...property, ...values }, toCalcSettings(settings))
+  const autoResult = useMemo(
+    () => (rental || values.nego_pct == null ? result : computeProperty({ ...property, ...values, nego_pct: null }, settings, mission.honoraires, client)),
+    [rental, result, property, values, settings, mission.honoraires, client],
+  )
   const maxMarche = useMemo(
     () => (result ? prixMaxMarche(toCalcProperty({ ...property, ...values }), toCalcSettings(settings), toCalcFee(mission.honoraires)) : null),
     [result, property, values, settings, mission.honoraires],
@@ -129,7 +133,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
       {result && (
         <div className="num sticky top-[calc(56px+env(safe-area-inset-top))] z-20 -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-2 text-xs backdrop-blur">
           <span>
-            <span className="block text-[var(--muted)]">Prix visé</span>
+            <span className="block text-[var(--muted)]">Négo −{formatPct(result.gain_nego_pct)}</span>
             <strong className="text-sm">{formatEur(result.cible_fai)}</strong>
           </span>
           <span className="text-center">
@@ -146,8 +150,8 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
             </span>
           ) : (
             <span className="text-right">
-              <span className="block text-[var(--muted)]">Négociation</span>
-              <strong className="text-sm">{formatPct(result.gain_nego_pct)}</strong>
+              <span className="block text-[var(--muted)]">€/m² tout compris</span>
+              <strong className="text-sm">{formatEur(result.revient_m2)}</strong>
             </span>
           )}
         </div>
@@ -169,6 +173,8 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
         ) : result ? (
           <Projection
             r={result}
+            autoPct={autoResult?.gain_nego_pct ?? 0}
+            onNego={(v) => setValue('nego_pct', v, { shouldDirty: true })}
             surface={values.surface}
             dvf={values.dvf_m2}
             niveau={values.niveau}

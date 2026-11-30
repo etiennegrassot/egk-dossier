@@ -2,7 +2,7 @@ import { toCalcSettings } from '../db/repo'
 import type { Client, FeeStructure, Mission, Property, Settings } from '../db/schema'
 import { calcProperty, recommend, type CalcFeeModel, type CalcProperty, type CalcResult } from '../lib/calc'
 
-export function toCalcProperty(p: Pick<Property, 'source' | 'agence_pct' | 'prix' | 'prix_fai' | 'surface' | 'dvf_m2' | 'niveau' | 'cout_specifique'>): CalcProperty {
+export function toCalcProperty(p: Pick<Property, 'source' | 'agence_pct' | 'prix' | 'prix_fai' | 'surface' | 'dvf_m2' | 'niveau' | 'cout_specifique' | 'nego_pct'>): CalcProperty {
   return {
     source: p.source,
     agence_pct: p.agence_pct,
@@ -12,6 +12,7 @@ export function toCalcProperty(p: Pick<Property, 'source' | 'agence_pct' | 'prix
     dvf_m2: p.dvf_m2,
     niveau: p.niveau,
     cout_specifique: p.cout_specifique,
+    nego_pct: p.nego_pct ?? null,
   }
 }
 

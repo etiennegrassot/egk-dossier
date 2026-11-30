@@ -32,6 +32,11 @@ export interface CalcProperty {
   niveau: NiveauTravaux
   /** Coût des travaux €/m² spécifique au bien (remplace la grille). */
   cout_specifique?: number | null
+  /**
+   * Négociation choisie (simulateur), en % du prix affiché FAI. Absent ou null :
+   * règle automatique (marché DVF moins décote travaux, ou négociation par défaut, plafonnée).
+   */
+  nego_pct?: number | null
 }
 
 export interface CalcFeeModel {
@@ -53,6 +58,8 @@ export interface CalcResult {
   cible_net: number
   /** true si le plafond de négociation a limité la cible. */
   plafond_nego_atteint: boolean
+  /** 'manuel' si la négociation vient du simulateur, 'auto' sinon. */
+  nego_mode: 'auto' | 'manuel'
   agence_neg: number
   cible_fai: number
   notaire: number
@@ -106,8 +113,16 @@ export function calcProperty(
     cible_net = net_affiche * (1 - s.nego_defaut_pct / 100)
   }
   const plancher_nego = net_affiche * (1 - s.nego_max_pct / 100)
-  const plafond_nego_atteint = cible_net < plancher_nego
+  let plafond_nego_atteint = cible_net < plancher_nego
   cible_net = Math.max(cible_net, plancher_nego)
+
+  // Simulateur : la négociation choisie s'applique au prix affiché FAI, sans plafond.
+  const manuel = typeof p.nego_pct === 'number' && Number.isFinite(p.nego_pct)
+  if (manuel) {
+    const x = Math.min(Math.max(p.nego_pct as number, 0), 100) / 100
+    cible_net = (fai_affiche * (1 - x)) / (1 + ag)
+    plafond_nego_atteint = false
+  }
 
   const agence_neg = cible_net * ag
   const cible_fai = cible_net + agence_neg
@@ -139,6 +154,7 @@ export function calcProperty(
     valeur_marche,
     cible_net,
     plafond_nego_atteint,
+    nego_mode: manuel ? 'manuel' : 'auto',
     agence_neg,
     cible_fai,
     notaire,

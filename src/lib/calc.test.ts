@@ -166,3 +166,26 @@ describe('prix maximum compatible avec le marché', () => {
     expect(prixMaxMarche(agence(500_000, 80, 0, 'aucun'), S, A)).toBeNull()
   })
 })
+
+describe('simulateur de négociation', () => {
+  it('20 % sur 900 000 € FAI, agence 4 %', () => {
+    const r = calcProperty({ ...agence(900_000, 80.6, 0, 'embellissement'), nego_pct: 20 }, S, A)
+    expect(r.nego_mode).toBe('manuel')
+    near(r.cible_fai, 720_000)
+    near(r.cible_net, 720_000 / 1.04)
+    near(r.agence_neg, 720_000 - 720_000 / 1.04)
+    near(r.notaire, (720_000 / 1.04) * 0.08)
+    expect(r.gain_nego_pct).toBeCloseTo(20, 6)
+  })
+  it('au-delà du plafond automatique de 15 % (30 %)', () => {
+    const r = calcProperty({ ...agence(1_000_000, 100, 11_000, 'aucun'), nego_pct: 30 }, S, A)
+    near(r.cible_fai, 700_000)
+    expect(r.plafond_nego_atteint).toBe(false)
+  })
+  it('null : règle automatique inchangée', () => {
+    const auto = calcProperty(agence(850_000, 79, 11_000, 'complete'), S, A)
+    const nul = calcProperty({ ...agence(850_000, 79, 11_000, 'complete'), nego_pct: null }, S, A)
+    expect(nul.cible_fai).toBe(auto.cible_fai)
+    expect(auto.nego_mode).toBe('auto')
+  })
+})

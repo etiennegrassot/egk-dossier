@@ -99,6 +99,8 @@ export interface Property {
   dvf_detail?: string | null
   niveau: NiveauTravaux
   cout_specifique: number | null
+  /** Négociation choisie dans le simulateur (% du prix FAI) ; null = règle automatique. */
+  nego_pct?: number | null
   renovation_egk: boolean
   note_client: string
   lien_annonce: string
