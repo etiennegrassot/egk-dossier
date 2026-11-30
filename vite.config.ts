@@ -12,7 +12,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'prompt',
+      // Mise à jour automatique : une ancienne version ne peut jamais rester bloquée sur le téléphone.
+      registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: ['icons/favicon.ico', 'icons/apple-touch-icon-180x180.png'],
       manifest: {
@@ -37,6 +38,9 @@ export default defineConfig({
         // Tout est mis en cache, polices comprises : l'app marche en mode avion.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/diag\.html/],
+        clientsClaim: true,
+        skipWaiting: true,
         cleanupOutdatedCaches: true,
         // Écrans de démarrage iOS : lus par iOS à l'installation, inutile de les précacher.
         // Le convertisseur HEIC (1,3 Mo) n'est pas téléchargé à l'installation : il alourdirait

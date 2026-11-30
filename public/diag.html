@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EGK — Diagnostic</title>
+    <style>
+      body { margin: 0; padding: 20px 16px 40px; font: 16px -apple-system, system-ui, sans-serif; background: #f7f7fc; color: #1c1b33; }
+      h1 { font-size: 22px; margin: 0 0 4px; color: #3F3A96; }
+      p { margin: 4px 0 16px; color: #64627e; font-size: 14px; }
+      ul { list-style: none; padding: 0; margin: 0 0 20px; background: #fff; border: 1px solid #e3e2f2; border-radius: 14px; }
+      li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid #e3e2f2; font-size: 14px; }
+      li:first-child { border-top: 0; }
+      .k { width: 42%; flex-shrink: 0; color: #64627e; }
+      .v { flex: 1; word-break: break-word; }
+      .ok { color: #2F7D5B; } .ko { color: #F0764A; font-weight: 600; }
+      button, a.btn { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; text-align: center; line-height: 48px; text-decoration: none; }
+      .primary { background: #3F3A96; color: #fff; } .secondary { background: #ECEBFA; color: #3F3A96; }
+    </style>
+  </head>
+  <body>
+    <h1>Diagnostic EGK Dossier</h1>
+    <p>Faites une capture d’écran de cette page et envoyez-la. Aucune donnée client n’est lue ni envoyée.</p>
+    <ul id="out"><li><span class="k">Analyse</span><span class="v">en cours…</span></li></ul>
+    <button class="primary" id="reset">Réinitialiser l’application</button>
+    <a class="btn secondary" href="./">Ouvrir l’application</a>
+    <p id="msg"></p>
+    <script>
+      ;(function () {
+        var rows = []
+        function add(k, v, ok) { rows.push([k, v, ok]); render() }
+        function render() {
+          document.getElementById('out').innerHTML = rows.map(function (r) {
+            var cls = r[2] === true ? 'ok' : r[2] === false ? 'ko' : ''
+            return '<li><span class="k">' + r[0] + '</span><span class="v ' + cls + '">' + String(r[1]).replace(/</g, '&lt;') + '</span></li>'
+          }).join('')
+        }
+        var ua = navigator.userAgent
+        var ios = ua.match(/OS (\d+)_(\d+)/)
+        add('iOS', ios ? ios[1] + '.' + ios[2] : 'non iOS', ios ? Number(ios[1]) >= 16 : null)
+        add('Mode', window.navigator.standalone ? 'Icône écran d’accueil' : 'Safari', null)
+        add('En ligne', navigator.onLine ? 'oui' : 'non', navigator.onLine)
+        add('Navigateur', /CriOS/.test(ua) ? 'Chrome iOS' : /FxiOS/.test(ua) ? 'Firefox iOS' : /Safari/.test(ua) ? 'Safari' : ua.slice(0, 60), null)
+        var modules = 'noModule' in document.createElement('script')
+        add('JavaScript moderne', modules ? 'oui' : 'non', modules)
+        add('Base locale', 'indexedDB' in window ? 'disponible' : 'absente', 'indexedDB' in window)
+        add('Service worker', 'serviceWorker' in navigator ? 'pris en charge' : 'absent', 'serviceWorker' in navigator)
+        try { new Function('var o = {a: 1}; return o?.a ?? 0'); add('Syntaxe récente', 'oui', true) } catch (e) { add('Syntaxe récente', 'non : ' + e.message, false) }
+        var t0 = Date.now()
+        fetch('./index.html', { cache: 'no-store' }).then(function (r) { return r.text().then(function (t) {
+          var js = (t.match(/assets\/index-[^"]+\.js/) || [])[0]
+          add('Page principale', r.status + ' en ' + (Date.now() - t0) + ' ms', r.ok)
+          if (!js) return
+          var t1 = Date.now()
+          return fetch('./' + js, { cache: 'no-store' }).then(function (j) { return j.blob().then(function (b) {
+            add('Code de l’app', j.status + ' · ' + Math.round(b.size / 1024) + ' Ko en ' + ((Date.now() - t1) / 1000).toFixed(1) + ' s', j.ok)
+          }) })
+        }) }).catch(function (e) { add('Réseau', 'échec : ' + e.message, false) })
+        if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(function (r) {
+          add('Version en cache', r.length ? r.length + ' installée(s)' : 'aucune', null)
+        })
+        if (window.caches) caches.keys().then(function (k) { add('Caches', k.length ? k.join(', ') : 'aucun', null) })
+        if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) {
+          add('Stockage utilisé', Math.round((e.usage || 0) / 1024) + ' Ko', null)
+        })
+        window.addEventListener('error', function (e) { add('Erreur', e.message, false) })
+
+        document.getElementById('reset').onclick = function () {
+          var m = document.getElementById('msg')
+          m.textContent = 'Réinitialisation… (les clients déjà saisis sont conservés)'
+          var p1 = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister() })) }) : Promise.resolve()
+          var p2 = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k) })) }) : Promise.resolve()
+          Promise.all([p1, p2]).then(function () { m.textContent = 'Terminé. Ouverture de l’application…'; setTimeout(function () { location.href = './?v=' + Date.now() }, 800) })
+        }
+      })()
+    </script>
+  </body>
+</html>
