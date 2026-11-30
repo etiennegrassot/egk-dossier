@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { createMission, createProperty, defaultMissionForm, deleteMission, moveProperty, updateClient } from '../../db/actions'
+import { createMission, defaultMissionForm, deleteMission, moveProperty, updateClient } from '../../db/actions'
 import { deleteClientCascade } from '../../db/repo'
 import { db, type Mission, type Property } from '../../db/schema'
 import { computeMission, recoExplanation } from '../../domain/compute'
@@ -9,7 +9,7 @@ import type { MissionForm } from '../../domain/schemas'
 import { formatEur, formatPct } from '../../lib/format'
 import { navigate } from '../../router/hashRouter'
 import { Badge, Button, Card, ConfirmDialog, Empty, SectionTitle } from '../../ui/ui'
-import { ImportListingSheet } from '../property/ImportListingSheet'
+import { AddPropertyButtons } from '../property/AddPropertyButtons'
 import { PropertyCard } from '../property/PropertyCard'
 import { usePhotoUrls } from '../property/usePhotoUrls'
 import { ClientFormSheet } from './ClientFormSheet'
@@ -43,7 +43,6 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
   }, [firstPhotos, photoUrls])
 
   const [editClient, setEditClient] = useState(false)
-  const [importing, setImporting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [missionSheet, setMissionSheet] = useState<{ initial: MissionForm; mission?: Mission } | null>(null)
   const [confirmMissionDelete, setConfirmMissionDelete] = useState<Mission | null>(null)
@@ -99,9 +98,9 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
         {client.notes && <p className="mt-2 text-sm whitespace-pre-line text-[var(--muted)]">{client.notes}</p>}
       </Card>
 
-      <Button block className="mt-3" disabled title="Disponible au lot 3">
-        Envoyer au client (lot 3)
-      </Button>
+      <div className="mt-3">
+        <AddPropertyButtons clientId={client.id} missionId={mission?.id} />
+      </div>
 
       <SectionTitle action={<Button variant="secondary" onClick={openNewMission}>+ Mission</Button>}>Missions</SectionTitle>
       {missions.length === 0 ? (
@@ -175,22 +174,9 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
           )}
 
           <SectionTitle>Biens ({computed.rows.length})</SectionTitle>
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <Button onClick={() => setImporting(true)}>Depuis une annonce</Button>
-            <Button
-              variant="secondary"
-              onClick={async () => {
-                const pid = await createProperty(db, mission.id)
-                navigate({ name: 'bien', id: pid })
-              }}
-            >
-              Saisie manuelle
-            </Button>
-          </div>
-          <ImportListingSheet open={importing} missionId={mission.id} onClose={() => setImporting(false)} />
           {computed.rows.length === 0 ? (
             <Empty title="Aucun bien">
-              <p>Ajoutez un bien pendant ou après la visite.</p>
+              <p>Utilisez « Ajouter un bien » en haut de la fiche.</p>
             </Empty>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">

@@ -34,7 +34,11 @@ export function showFatal(err: unknown, where: string, hint?: string) {
   box.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).getAttribute('data-a')
     if (a === 'reload') location.reload()
-    if (a === 'reset') (window as Window & { egkReset?: () => void }).egkReset?.() ?? location.reload()
+    if (a === 'reset') {
+      const reset = (window as Window & { egkReset?: () => void }).egkReset
+      if (reset) reset()
+      else location.reload()
+    }
   })
   document.body.appendChild(box)
 }

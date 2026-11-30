@@ -12,6 +12,7 @@ import { formatEur, formatPct } from '../../lib/format'
 import { toCalcSettings } from '../../db/repo'
 import { href, navigate } from '../../router/hashRouter'
 import { Button, Card, ConfirmDialog, Empty, NumInput, SectionTitle, Segmented, Select, TextInput, Toggle, useToast } from '../../ui/ui'
+import { AddPropertyButtons } from './AddPropertyButtons'
 import { MarketPanel } from './MarketPanel'
 import { PhotoStrip } from './PhotoStrip'
 import { Projection } from './Projection'
@@ -356,7 +357,11 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
         </More>
       </form>
 
-      <Button variant="ghost" block className="mt-8 text-corail!" onClick={() => setConfirmDelete(true)}>
+      <div className="mt-8">
+        <AddPropertyButtons clientId={client.id} missionId={mission.id} title={`Ajouter un autre bien pour ${client.nom}`} />
+      </div>
+
+      <Button variant="ghost" block className="mt-6 text-corail!" onClick={() => setConfirmDelete(true)}>
         Supprimer ce bien
       </Button>
       <ConfirmDialog
