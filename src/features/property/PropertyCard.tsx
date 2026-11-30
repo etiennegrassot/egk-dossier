@@ -14,6 +14,7 @@ export function PropertyCard({
   rental,
   rentalFee,
   thumb,
+  rendementNet,
   onMove,
   isFirst,
   isLast,
@@ -25,6 +26,8 @@ export function PropertyCard({
   rental: boolean
   rentalFee: number
   thumb?: string
+  /** Rendement net de gestion (missions d'investissement). */
+  rendementNet?: number | null
   onMove: (dir: -1 | 1) => void
   isFirst: boolean
   isLast: boolean
@@ -87,6 +90,12 @@ export function PropertyCard({
               )}
               <dt className="text-[var(--muted)]">Revient / m²</dt>
               <dd className="text-right">{formatEur(r.revient_m2)}</dd>
+              {rendementNet !== undefined && (
+                <>
+                  <dt className="text-[var(--muted)]">Rendement net</dt>
+                  <dd className="text-right font-medium">{rendementNet === null ? 'loyer à saisir' : formatPct(rendementNet)}</dd>
+                </>
+              )}
               <dt className="text-[var(--muted)]">Création de valeur</dt>
               <dd className="text-right">{formatPct(r.creation_valeur_pct)}</dd>
             </dl>

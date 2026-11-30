@@ -15,6 +15,7 @@ import { Button, Card, ConfirmDialog, Empty, NumInput, SectionTitle, Segmented, 
 import { AddPropertyButtons } from './AddPropertyButtons'
 import { MarketPanel } from './MarketPanel'
 import { PhotoStrip } from './PhotoStrip'
+import { INVEST_DEFAUTS, TYPE_LOCATION_LABEL } from '../../domain/invest'
 import { Projection } from './Projection'
 
 const DVF_URL = 'https://explore.data.gouv.fr/fr/immobilier'
@@ -65,6 +66,7 @@ export function PropertyPage({ id }: { id: string }) {
 
 function PropertyEditor({ property, mission, client, settings }: { property: Property; mission: Mission; client: Client; settings: Settings }) {
   const rental = mission.type === 'location'
+  const invest = mission.type === 'investissement'
   const { toast, toastNode } = useToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'invalid'>('idle')
@@ -184,6 +186,18 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
             fees={mission.honoraires}
             budget={client.budget}
             max={maxMarche}
+            invest={
+              invest
+                ? {
+                    comptant: !!mission.comptant,
+                    type_location: mission.type_location ?? 'bail_mobilite',
+                    occupation_pct: mission.occupation_pct ?? INVEST_DEFAUTS[mission.type_location ?? 'bail_mobilite'].occupation_pct,
+                    gestion_pct: mission.gestion_pct ?? INVEST_DEFAUTS[mission.type_location ?? 'bail_mobilite'].gestion_pct,
+                    loyer_mensuel: values.loyer_mensuel,
+                    dpe: values.dpe,
+                  }
+                : undefined
+            }
             onFindMarket={() => document.getElementById('marche')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           />
         ) : (
@@ -201,6 +215,22 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
           <Controller control={control} name="surface" render={({ field }) => <NumInput label="Surface" suffix="m²" value={field.value || null} onChange={(v) => field.onChange(v ?? 0)} error={e.surface?.message} />} />
           <Controller control={control} name="prix" render={({ field }) => <NumInput label={rental ? 'Prix (facultatif)' : 'Prix affiché'} suffix="€" integer value={field.value || null} onChange={(v) => field.onChange(v ?? 0)} error={e.prix?.message} />} />
         </div>
+        {invest && (
+          <Controller
+            control={control}
+            name="loyer_mensuel"
+            render={({ field }) => (
+              <NumInput
+                label={`Loyer mensuel visé, hors charges (${TYPE_LOCATION_LABEL[mission.type_location ?? 'bail_mobilite']})`}
+                suffix="€"
+                integer
+                value={field.value}
+                onChange={field.onChange}
+                hint="Sert au calcul du rendement dans la simulation."
+              />
+            )}
+          />
+        )}
 
         {!rental && (
           <>

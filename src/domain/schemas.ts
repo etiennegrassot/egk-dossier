@@ -40,6 +40,10 @@ export const missionSchema = z.object({
   statut: z.enum(['en_cours', 'terminee', 'abandonnee']),
   fee_model_id: z.string().nullable(),
   honoraires: feeStructureSchema,
+  comptant: z.boolean().optional(),
+  type_location: z.enum(['bail_mobilite', 'meuble_classique']).optional(),
+  occupation_pct: z.number().min(0).max(100).optional(),
+  gestion_pct: z.number().min(0).max(100).optional(),
 })
 export type MissionForm = z.infer<typeof missionSchema>
 

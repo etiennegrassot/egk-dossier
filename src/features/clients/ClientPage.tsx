@@ -5,6 +5,7 @@ import { deleteClientCascade } from '../../db/repo'
 import { db, type Mission, type Property } from '../../db/schema'
 import { computeMission, recoExplanation } from '../../domain/compute'
 import { CLIENT_STATUT, MISSION_TYPE, TRIGGER } from '../../domain/labels'
+import { INVEST_DEFAUTS, rendement, TYPE_LOCATION_LABEL } from '../../domain/invest'
 import type { MissionForm } from '../../domain/schemas'
 import { formatEur, formatPct } from '../../lib/format'
 import { navigate } from '../../router/hashRouter'
@@ -130,7 +131,11 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
             <Card>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-semibold">{MISSION_TYPE[mission.type]}</p>
+                  <p className="font-semibold">
+                    {MISSION_TYPE[mission.type]}
+                    {mission.type === 'investissement' && mission.type_location ? ` · ${TYPE_LOCATION_LABEL[mission.type_location]}` : ''}
+                  </p>
+                  {mission.type === 'investissement' && mission.comptant && <Badge tone="vert">Achat comptant</Badge>}
                   <p className="text-xs text-[var(--muted)]">
                     {mission.date_protocole ? `Protocole du ${new Date(mission.date_protocole).toLocaleDateString('fr-FR')}` : 'Date du protocole non renseignée'}
                   </p>
@@ -190,6 +195,16 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
                   rental={rental}
                   rentalFee={mission.honoraires.rental_success_fee}
                   thumb={thumbByProp.get(row.property.id)}
+                  rendementNet={
+                    mission.type === 'investissement' && row.result
+                      ? (rendement(
+                          row.result.cout_total,
+                          row.property.loyer_mensuel,
+                          mission.occupation_pct ?? INVEST_DEFAUTS[mission.type_location ?? 'bail_mobilite'].occupation_pct,
+                          mission.gestion_pct ?? INVEST_DEFAUTS[mission.type_location ?? 'bail_mobilite'].gestion_pct,
+                        )?.net_pct ?? null)
+                      : undefined
+                  }
                   onMove={(dir) => void moveProperty(db, row.property.id, dir)}
                   isFirst={i === 0}
                   isLast={i === computed.rows.length - 1}

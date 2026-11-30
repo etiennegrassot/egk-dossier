@@ -74,6 +74,11 @@ export interface Mission {
   fee_model_id: string | null
   statut: MissionStatut
   created_at: number
+  /** Investissement locatif uniquement. */
+  comptant?: boolean
+  type_location?: 'bail_mobilite' | 'meuble_classique'
+  occupation_pct?: number
+  gestion_pct?: number
 }
 
 export type PropertyStatut = 'a_visiter' | 'visite' | 'offre' | 'compromis' | 'acte' | 'ecarte'

@@ -77,7 +77,7 @@ export function MarketPanel({
       <Button variant="secondary" block disabled={!canSearch || state.kind === 'busy'} onClick={() => void run()}>
         {state.kind === 'busy' ? state.step : current ? 'Recalculer le prix du marché (DVF)' : 'Trouver le prix du marché (DVF)'}
       </Button>
-      {!canSearch && <p className="text-xs text-[var(--muted)]">Renseignez l’adresse ou le code postal du bien (dans « Plus d’informations »).</p>}
+      {!canSearch && <p className="text-xs text-[var(--muted)]">Renseignez l’adresse ou le code postal du bien, juste au-dessus.</p>}
       {state.kind === 'error' && <p className="text-xs text-corail">{state.msg}</p>}
       {state.kind === 'ok' && state.data.market.tous && (
         <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">

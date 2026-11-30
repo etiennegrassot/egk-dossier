@@ -3,6 +3,16 @@ import type { FeeStructure, Settings } from '../../db/schema'
 import { NIVEAU_LABEL } from '../../domain/labels'
 import type { CalcResult, NiveauTravaux, PrixMaxMarche } from '../../lib/calc'
 import { formatEur, formatPct } from '../../lib/format'
+import { DPE_REGLE_A_JOUR_AU, dpeStatut, rendement, TYPE_LOCATION_LABEL, type TypeLocation } from '../../domain/invest'
+
+export interface InvestInfo {
+  comptant: boolean
+  type_location: TypeLocation
+  occupation_pct: number
+  gestion_pct: number
+  loyer_mensuel: number | null | undefined
+  dpe: string | null | undefined
+}
 
 const PRESETS = [10, 15, 20, 25, 30]
 const NEGO_MAX_SLIDER = 30
@@ -23,6 +33,7 @@ export function Projection({
   fees,
   budget,
   max,
+  invest,
   onNego,
   onFindMarket,
 }: {
@@ -37,6 +48,7 @@ export function Projection({
   fees: FeeStructure
   budget: number | null
   max: PrixMaxMarche | null
+  invest?: InvestInfo
   onNego: (pct: number | null) => void
   onFindMarket: () => void
 }) {
@@ -56,6 +68,8 @@ export function Projection({
     .filter(Boolean)
     .join(' + ')
   const surMarche = r.creation_valeur_pct !== null ? -r.creation_valeur_pct : null
+  const rdt = invest ? rendement(r.cout_total, invest.loyer_mensuel, invest.occupation_pct, invest.gestion_pct) : null
+  const dpe = invest ? dpeStatut(invest.dpe) : null
 
   return (
     <div className="num">
@@ -74,6 +88,11 @@ export function Projection({
             −{formatPct(pct)}
           </p>
         </div>
+        {invest?.comptant && (
+          <p className="mt-1 inline-block rounded-full bg-vert/15 px-2 py-0.5 text-xs font-medium text-vert">
+            Achat comptant, sans condition suspensive de prêt
+          </p>
+        )}
         <input
           type="range"
           min={0}
@@ -149,6 +168,26 @@ export function Projection({
         </p>
       </div>
 
+      {/* Rendement (investissement) */}
+      {invest && (
+        <div className="mt-3 rounded-xl border border-[var(--border)] p-3 text-sm">
+          <p className="text-xs font-semibold tracking-wide text-[var(--muted)] uppercase">Rendement · {TYPE_LOCATION_LABEL[invest.type_location]}</p>
+          {rdt ? (
+            <>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Tile label="Rendement brut" value={formatPct(rdt.brut_pct)} sub={`${formatEur(rdt.loyer_annuel)} de loyer par an`} />
+                <Tile label="Rendement net de gestion" value={formatPct(rdt.net_pct)} sub={`${formatEur(rdt.revenu_net)} par an`} strong />
+              </div>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Hypothèses : {formatEur(invest.loyer_mensuel)}/mois hors charges, occupation {formatPct(invest.occupation_pct)}, gestion {formatPct(invest.gestion_pct)}. Rendement calculé sur le coût total, avant charges de copropriété, taxe foncière et impôts.
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-[var(--muted)]">Saisissez le loyer mensuel visé pour voir le rendement.</p>
+          )}
+        </div>
+      )}
+
       {/* 6. Verdicts */}
       <div className="mt-3 space-y-2">
         {budget ? (
@@ -156,6 +195,12 @@ export function Projection({
             {(r.ecart_budget ?? 0) >= 0 ? `Reste ${formatEur(r.ecart_budget)} de marge.` : `Dépasse le budget de ${formatEur(-(r.ecart_budget ?? 0))}.`}
           </Verdict>
         ) : null}
+        {dpe && dpe.niveau !== 'ok' && (
+          <Verdict ok={false} title={dpe.niveau === 'interdit' ? 'DPE : location interdite en l’état' : 'DPE : échéance à anticiper'}>
+            {dpe.message}
+            <span className="mt-1 block text-xs text-[var(--muted)]">Règles à jour au {DPE_REGLE_A_JOUR_AU}.</span>
+          </Verdict>
+        )}
         {dvf ? (
           <Verdict ok={(surMarche ?? 0) <= 0} title={`Marché : ${formatEur(dvf)}/m² (ventes réelles)`}>
             {surMarche !== null && (
