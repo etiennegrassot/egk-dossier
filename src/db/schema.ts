@@ -125,8 +125,21 @@ export const MAX_PHOTOS = 3
 export interface Photo {
   id: string
   property_id: string
-  blob: Blob
+  /**
+   * Image JPEG stockée en données brutes : Safari refuse parfois de stocker un fichier (Blob)
+   * dans la base locale (navigation privée, certaines versions), jamais des données brutes.
+   */
+  data?: ArrayBuffer
+  type?: string
+  /** Anciennes photos (avant la correction) : conservées et toujours lisibles. */
+  blob?: Blob
   ordre: number
+}
+
+/** Image d'une photo, quel que soit son format de stockage. */
+export function photoBlob(p: Photo): Blob {
+  if (p.data) return new Blob([p.data], { type: p.type || 'image/jpeg' })
+  return p.blob ?? new Blob([], { type: 'image/jpeg' })
 }
 
 export interface Envoi {

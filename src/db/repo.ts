@@ -73,13 +73,17 @@ export class PhotoLimitError extends Error {
 
 /** Ajoute une photo ; refuse au-delà de MAX_PHOTOS (vérifié dans la transaction). */
 export async function addPhoto(db: EgkDb, property_id: string, blob: Blob): Promise<Photo> {
+  // Lecture du fichier AVANT la transaction (une attente hors base fermerait la transaction).
+  const data = await blob.arrayBuffer()
+  const type = blob.type || 'image/jpeg'
   return db.transaction('rw', db.photos, async () => {
     const existing = await db.photos.where('property_id').equals(property_id).toArray()
     if (existing.length >= MAX_PHOTOS) throw new PhotoLimitError()
     const photo: Photo = {
       id: newId(),
       property_id,
-      blob,
+      data,
+      type,
       ordre: existing.reduce((m, p) => Math.max(m, p.ordre + 1), 0),
     }
     await db.photos.add(photo)

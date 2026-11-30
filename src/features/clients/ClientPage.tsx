@@ -9,7 +9,10 @@ import { INVEST_DEFAUTS, rendement, TYPE_LOCATION_LABEL } from '../../domain/inv
 import type { MissionForm } from '../../domain/schemas'
 import { formatEur, formatPct } from '../../lib/format'
 import { navigate } from '../../router/hashRouter'
-import { Badge, Button, Card, ConfirmDialog, Empty, SectionTitle } from '../../ui/ui'
+import { Badge, Button, Card, ConfirmDialog, Empty, SectionTitle, useToast } from '../../ui/ui'
+import { SendSheet } from '../send/SendSheet'
+
+const CANAL: Record<string, string> = { partage: 'Partagé', whatsapp: 'WhatsApp', email: 'E-mail', telechargement: 'PDF téléchargé' }
 import { AddPropertyButtons } from '../property/AddPropertyButtons'
 import { PropertyCard } from '../property/PropertyCard'
 import { usePhotoUrls } from '../property/usePhotoUrls'
@@ -44,6 +47,8 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
   }, [firstPhotos, photoUrls])
 
   const [editClient, setEditClient] = useState(false)
+  const [sending, setSending] = useState(false)
+  const { toast, toastNode } = useToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [missionSheet, setMissionSheet] = useState<{ initial: MissionForm; mission?: Mission } | null>(null)
   const [confirmMissionDelete, setConfirmMissionDelete] = useState<Mission | null>(null)
@@ -99,9 +104,16 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
         {client.notes && <p className="mt-2 text-sm whitespace-pre-line text-[var(--muted)]">{client.notes}</p>}
       </Card>
 
+      {mission && (properties?.length ?? 0) > 0 && (
+        <Button block className="mt-3" onClick={() => setSending(true)}>
+          Envoyer au client
+        </Button>
+      )}
       <div className="mt-3">
         <AddPropertyButtons clientId={client.id} missionId={mission?.id} />
       </div>
+      {mission && <SendSheet open={sending} onClose={() => setSending(false)} client={client} mission={mission} onSent={toast} />}
+      {toastNode}
 
       <SectionTitle action={<Button variant="secondary" onClick={openNewMission}>+ Mission</Button>}>Missions</SectionTitle>
       {missions.length === 0 ? (
@@ -220,7 +232,17 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
         <ul className="space-y-2">
           {envois.map((e) => (
             <li key={e.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">
-              {new Date(e.date).toLocaleString('fr-FR')} · {e.canal} · {e.property_ids.length} bien(s)
+              <span className="flex justify-between gap-2">
+                <span className="font-medium">{CANAL[e.canal]}</span>
+                <span className="text-[var(--muted)]">{new Date(e.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+              </span>
+              <span className="block truncate text-xs text-[var(--muted)]">
+                {e.property_ids.length} bien{e.property_ids.length > 1 ? 's' : ''} ·{' '}
+                {e.property_ids
+                  .map((pid) => properties?.find((p) => p.id === pid)?.intitule)
+                  .filter(Boolean)
+                  .join(', ') || e.fichier}
+              </span>
             </li>
           ))}
         </ul>

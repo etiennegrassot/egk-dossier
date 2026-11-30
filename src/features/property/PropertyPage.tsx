@@ -13,6 +13,7 @@ import { toCalcSettings } from '../../db/repo'
 import { href, navigate } from '../../router/hashRouter'
 import { Button, Card, ConfirmDialog, Empty, NumInput, SectionTitle, Segmented, Select, TextInput, Toggle, useToast } from '../../ui/ui'
 import { AddPropertyButtons } from './AddPropertyButtons'
+import { SendSheet } from '../send/SendSheet'
 import { MarketPanel } from './MarketPanel'
 import { PhotoStrip } from './PhotoStrip'
 import { INVEST_DEFAUTS, TYPE_LOCATION_LABEL } from '../../domain/invest'
@@ -69,6 +70,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
   const invest = mission.type === 'investissement'
   const { toast, toastNode } = useToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [sending, setSending] = useState(false)
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'invalid'>('idle')
   const [missing, setMissing] = useState<string[]>([])
 
@@ -387,7 +389,14 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
         </More>
       </form>
 
-      <div className="mt-8">
+      {!rental && result && (
+        <Button variant="secondary" block className="mt-8" onClick={() => setSending(true)}>
+          Envoyer cette fiche au client
+        </Button>
+      )}
+      <SendSheet open={sending} onClose={() => setSending(false)} client={client} mission={mission} preselect={[property.id]} onSent={toast} />
+
+      <div className="mt-6">
         <AddPropertyButtons clientId={client.id} missionId={mission.id} title={`Ajouter un autre bien pour ${client.nom}`} />
       </div>
 

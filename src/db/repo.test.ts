@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { EgkDb, MAX_PHOTOS } from './schema'
+import { EgkDb, MAX_PHOTOS, photoBlob } from './schema'
 import { addPhoto, deleteClientCascade, ensureDefaults, newId, PhotoLimitError } from './repo'
 
 let db: EgkDb
@@ -29,6 +29,9 @@ describe('base locale', () => {
     for (let i = 0; i < MAX_PHOTOS; i++) await addPhoto(db, pid, new Blob(['x']))
     await expect(addPhoto(db, pid, new Blob(['x']))).rejects.toBeInstanceOf(PhotoLimitError)
     expect(await db.photos.where('property_id').equals(pid).count()).toBe(MAX_PHOTOS)
+    const first = await db.photos.where('property_id').equals(pid).first()
+    expect(first?.data).toBeInstanceOf(ArrayBuffer)
+    expect(await photoBlob(first!).text()).toBe('x')
   })
 
   it('supprime un client et toutes ses données', async () => {

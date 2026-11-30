@@ -20,14 +20,21 @@ export function PhotoStrip({ propertyId, onMessage }: { propertyId: string; onMe
     setBusy(true)
     try {
       for (const f of Array.from(files)) {
+        let jpeg: Blob
         try {
-          await addPhoto(db, propertyId, await compressImage(f))
+          jpeg = await compressImage(f)
+        } catch {
+          onMessage('Photo illisible, essayez un autre format')
+          continue
+        }
+        try {
+          await addPhoto(db, propertyId, jpeg)
         } catch (e) {
           if (e instanceof PhotoLimitError) {
             onMessage(`${MAX_PHOTOS} photos maximum par bien`)
             break
           }
-          onMessage('Photo illisible, essayez un autre format')
+          onMessage('Photo non enregistrée : mémoire du téléphone indisponible (navigation privée ?)')
         }
       }
     } finally {

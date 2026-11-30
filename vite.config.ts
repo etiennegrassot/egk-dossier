@@ -36,7 +36,9 @@ export default defineConfig({
       },
       workbox: {
         // Tout est mis en cache, polices comprises : l'app marche en mode avion.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
+        // Le générateur de PDF (chargé à la demande) est gros : on l'autorise dans le cache hors ligne.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/diag\.html/],
         clientsClaim: true,
