@@ -209,3 +209,52 @@ export function recommend<Id>(
   )
   return { id: best.id, critere: used, perimetre }
 }
+
+/* ------------------------------------------------------------------ */
+/* Prix maximum compatible avec le marché                              */
+/* ------------------------------------------------------------------ */
+
+export interface PrixMaxMarche {
+  /** Prix net vendeur maximum pour que le coût tout compris ne dépasse pas la valeur de marché. */
+  net: number
+  /** Même prix, frais d'agence inclus (à comparer au prix affiché). */
+  fai: number
+  /** Baisse nécessaire par rapport au prix affiché FAI, en % (0 si le prix affiché convient déjà). */
+  baisse_pct: number
+  /** true si le prix affiché est déjà compatible avec le marché. */
+  deja_ok: boolean
+}
+
+/**
+ * Prix d'achat le plus élevé pour lequel le coût total (achat, agence, notaire, travaux et aléas,
+ * honoraires) reste égal à la valeur de marché du bien (médiane DVF × surface).
+ * Le coût total croît avec le prix : recherche par dichotomie, au centime près.
+ */
+export function prixMaxMarche(p: CalcProperty, s: CalcSettings, fee: CalcFeeModel): PrixMaxMarche | null {
+  const dvf = pos(p.dvf_m2)
+  if (!(dvf > 0) || !(p.surface > 0) || !(p.prix > 0)) return null
+  const base = calcProperty(p, s, fee)
+  const plafond = dvf * p.surface
+  const cost = (net: number) => {
+    // On fixe le prix d'achat net : même calcul que calcProperty, sans la règle de négociation.
+    const ag = base.ag
+    const fai = net * (1 + ag)
+    const succ = Math.max((fee.success_pct / 100) * net, pos(fee.success_floor))
+    const bonus = (pos(fee.nego_bonus_pct) / 100) * Math.max(base.fai_affiche - fai, 0)
+    const hon = (pos(fee.mission_fee) + succ + bonus) * (fee.vat_mode === 'TTC' ? 1 + TVA : 1)
+    return fai + net * (s.notaire_pct / 100) + base.travaux_tot + hon
+  }
+  if (cost(base.net_affiche) <= plafond) {
+    return { net: base.net_affiche, fai: base.fai_affiche, baisse_pct: 0, deja_ok: true }
+  }
+  let lo = 0
+  let hi = base.net_affiche
+  if (cost(lo) > plafond) return { net: 0, fai: 0, baisse_pct: 100, deja_ok: false }
+  for (let i = 0; i < 60 && hi - lo > 0.01; i++) {
+    const mid = (lo + hi) / 2
+    if (cost(mid) <= plafond) lo = mid
+    else hi = mid
+  }
+  const fai = lo * (1 + base.ag)
+  return { net: lo, fai, baisse_pct: ((base.fai_affiche - fai) / base.fai_affiche) * 100, deja_ok: false }
+}

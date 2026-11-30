@@ -63,7 +63,8 @@ export const propertySchema = z.object({
   cout_specifique: montantOpt,
   renovation_egk: z.boolean(),
   note_client: z.string(),
-  lien_annonce: z.union([z.literal(''), z.url('Lien invalide')]),
+  // Lien tolérant : « www.seloger.com/… » est accepté, « https:// » est ajouté à l'ouverture.
+  lien_annonce: z.string().trim().refine((v) => v === '' || /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\S*$/i.test(v), 'Lien invalide'),
   statut: z.enum(['a_visiter', 'visite', 'offre', 'compromis', 'acte', 'ecarte']),
   selectionne_pour_envoi: z.boolean(),
   loyer_mensuel: montantOpt,

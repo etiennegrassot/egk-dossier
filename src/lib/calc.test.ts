@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcProperty, recommend, type CalcProperty } from './calc'
+import { calcProperty, prixMaxMarche, recommend, type CalcProperty } from './calc'
 import { DEFAULT_CALC_SETTINGS as S, DEFAULT_FEE_MODELS, type FeeModelDefaults } from './defaults'
 import { formatEur, formatPct } from './format'
 
@@ -142,5 +142,27 @@ describe('cas limites', () => {
   it('format fr-FR', () => {
     expect(formatEur(1_245_275.4)).toBe('1 245 275 €')
     expect(formatPct(7.44)).toBe('7,4 %')
+  })
+})
+
+describe('prix maximum compatible avec le marché', () => {
+  it('le coût tout compris au prix max égale la valeur de marché', () => {
+    const p = { ...agence(900_000, 80.6, 10_700, 'embellissement') }
+    const m = prixMaxMarche(p, S, A)!
+    expect(m.deja_ok).toBe(false)
+    // Coût au prix max (sans règle de négo) : achat FAI + notaire + travaux + honoraires = marché
+    const r = calcProperty(p, S, A)
+    const hon = 3000 + 0.015 * m.net
+    const total = m.fai + m.net * 0.08 + r.travaux_tot + hon
+    near(total, 10_700 * 80.6)
+    expect(m.baisse_pct).toBeGreaterThan(10)
+  })
+  it('déjà compatible : pas de baisse', () => {
+    const m = prixMaxMarche(agence(500_000, 80, 12_000, 'aucun'), S, A)!
+    expect(m.deja_ok).toBe(true)
+    expect(m.baisse_pct).toBe(0)
+  })
+  it('sans DVF : rien à calculer', () => {
+    expect(prixMaxMarche(agence(500_000, 80, 0, 'aucun'), S, A)).toBeNull()
   })
 })

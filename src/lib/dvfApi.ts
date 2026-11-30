@@ -5,7 +5,7 @@
  *  - app.dvf.etalab.gouv.fr   : ventes réelles DVF par section
  * Seule l'adresse du bien est transmise, jamais de donnée client.
  */
-import { bboxOf, distanceToBbox, marketFromSales, RAYON_MAX, salesFromRows, type DvfRow, type MarketResult } from './dvf'
+import { bboxOf, distanceToBbox, marketFromSales, MIN_VENTES, RAYON_MAX, RAYONS, salesFromRows, type DvfRow, type MarketResult } from './dvf'
 
 export interface GeoPoint {
   lat: number
@@ -41,13 +41,6 @@ export async function geocode(adresse: string, codePostal: string, signal?: Abor
 }
 
 type SectionsGeo = { features: { id: string; geometry: { coordinates: never } }[] }
-
-async function sectionsNear(p: GeoPoint, radius: number, signal?: AbortSignal): Promise<string[]> {
-  const geo = await getJson<SectionsGeo>(`https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes/${p.citycode}/geojson/sections`, signal)
-  return geo.features
-    .filter((f) => distanceToBbox(p.lat, p.lon, bboxOf(f.geometry.coordinates)) <= radius)
-    .map((f) => f.id.slice(5)) // « 75116000BS » → « 000BS »
-}
 
 async function mutations(citycode: string, section: string, signal?: AbortSignal): Promise<DvfRow[]> {
   const r = await getJson<{ mutations: DvfRow[] }>(`https://app.dvf.etalab.gouv.fr/api/mutations3/${citycode}/${section}`, signal)
@@ -85,16 +78,46 @@ export async function lookupMarket(
   const point = await geocode(adresse, codePostal, signal)
   if (!point) throw new Error('Adresse introuvable. Renseignez l’adresse (ou au moins le code postal) du bien.')
   onStep?.('Recherche des ventes autour du bien…')
-  const maxRadius = RAYON_MAX
-  const sections = await sectionsNear(point, maxRadius, signal)
-  if (sections.length === 0) throw new Error('Aucune donnée cadastrale pour cette adresse.')
-  let done = 0
-  const lists = await pool(sections, 4, async (s) => {
-    const rows = await mutations(point.citycode, s, signal).catch(() => [] as DvfRow[])
-    onStep?.(`Lecture des ventes DVF… ${++done}/${sections.length}`)
-    return rows
-  })
-  const market = marketFromSales(salesFromRows(lists.flat(), point), surface)
-  if (!market.tous) throw new Error('Aucune vente d’appartement trouvée à proximité.')
+  const geo = await getJson<SectionsGeo>(`https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes/${point.citycode}/geojson/sections`, signal)
+  const all = geo.features.map((f) => ({ id: f.id.slice(5), d: distanceToBbox(point.lat, point.lon, bboxOf(f.geometry.coordinates)) }))
+  if (!all.some((s) => s.d <= RAYON_MAX)) throw new Error('Aucune donnée cadastrale pour cette adresse.')
+
+  // On élargit le cercle seulement si nécessaire : moins de requêtes sur réseau mobile.
+  const fetched = new Set<string>()
+  const rows: DvfRow[] = []
+  let failed = 0
+  for (const r of RAYONS) {
+    const todo = all.filter((s) => s.d <= r && !fetched.has(s.id)).map((s) => s.id)
+    let done = 0
+    const lists = await pool(todo, 3, async (s) => {
+      const res = await withRetry(() => mutations(point.citycode, s, signal)).catch(() => {
+        failed++
+        return [] as DvfRow[]
+      })
+      onStep?.(`Lecture des ventes à moins de ${r} m… ${++done}/${todo.length}`)
+      return res
+    })
+    todo.forEach((s) => fetched.add(s))
+    rows.push(...lists.flat())
+    const recent = marketFromSales(salesFromRows(rows, point), surface)
+    if (recent.tous && recent.rayon_m <= r && recent.tous.n >= MIN_VENTES) break
+  }
+  const market = marketFromSales(salesFromRows(rows, point), surface)
+  if (!market.tous) throw new Error(failed ? 'Le service DVF ne répond pas, réessayez dans un instant.' : 'Aucune vente d’appartement trouvée à proximité.')
   return { point, market }
+}
+
+/** Le service DVF limite les requêtes rapprochées : on réessaie après une courte pause. */
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  let last: unknown
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fn()
+    } catch (e) {
+      last = e
+      if ((e as Error)?.name === 'AbortError') throw e
+      await new Promise((r) => setTimeout(r, 500 * (i + 1)))
+    }
+  }
+  throw last
 }

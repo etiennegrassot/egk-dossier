@@ -4,59 +4,31 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form'
 import { deleteProperty } from '../../db/actions'
 import { db, type Client, type Mission, type Property, type Settings } from '../../db/schema'
-import { computeProperty } from '../../domain/compute'
+import { computeProperty, toCalcFee, toCalcProperty } from '../../domain/compute'
 import { DPE, NIVEAU_DESCRIPTION, NIVEAU_LABEL, PROPERTY_STATUT } from '../../domain/labels'
 import { propertySchema, rentalPropertySchema, type PropertyForm } from '../../domain/schemas'
-import { coutTravauxM2, type CalcResult } from '../../lib/calc'
+import { coutTravauxM2, prixMaxMarche } from '../../lib/calc'
 import { formatEur, formatPct } from '../../lib/format'
 import { toCalcSettings } from '../../db/repo'
 import { href, navigate } from '../../router/hashRouter'
 import { Button, Card, ConfirmDialog, Empty, NumInput, SectionTitle, Segmented, Select, TextInput, Toggle, useToast } from '../../ui/ui'
-import { CostBar } from './CostBar'
 import { MarketPanel } from './MarketPanel'
 import { PhotoStrip } from './PhotoStrip'
+import { Projection } from './Projection'
 
 const DVF_URL = 'https://explore.data.gouv.fr/fr/immobilier'
 
-/**
- * Prix de l'annonce au m² face au marché. Les ventes DVF sont des prix nets vendeur :
- * la comparaison juste se fait hors frais d'agence.
- */
-function MarketCompare({ result, surface, dvf }: { result: CalcResult; surface: number; dvf: number | null | undefined }) {
-  if (!(surface > 0)) return null
-  const faiM2 = result.fai_affiche / surface
-  const netM2 = result.net_affiche / surface
-  const cibleM2 = result.cible_net / surface
-  const ecart = dvf ? ((netM2 - dvf) / dvf) * 100 : null
-  return (
-    <div className="mt-3 rounded-xl bg-[var(--accent-soft)] p-3">
-      <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
-        <dt className="text-[var(--muted)]">Annonce, au m²</dt>
-        <dd className="text-right">
-          {formatEur(faiM2)}
-          {result.ag > 0 && <span className="block text-xs text-[var(--muted)]">{formatEur(netM2)} hors frais d’agence</span>}
-        </dd>
-        <dt className="text-[var(--muted)]">Marché (DVF), au m²</dt>
-        <dd className="text-right font-medium">{dvf ? formatEur(dvf) : 'à renseigner'}</dd>
-        {ecart !== null && (
-          <>
-            <dt className="text-[var(--muted)]">Annonce vs marché</dt>
-            <dd className={`text-right font-semibold ${ecart > 0 ? 'text-corail' : 'text-vert'}`}>
-              {ecart > 0 ? '+' : ''}
-              {formatPct(ecart)}
-            </dd>
-            <dt className="text-[var(--muted)]">Prix cible, au m²</dt>
-            <dd className="text-right">{formatEur(cibleM2)}</dd>
-          </>
-        )}
-      </dl>
-      {ecart !== null && (
-        <p className="mt-1 text-xs text-[var(--muted)]">
-          {ecart > 0 ? `L’annonce est ${formatPct(ecart)} au-dessus des ventes réelles du secteur.` : `L’annonce est ${formatPct(-ecart)} sous les ventes réelles du secteur.`}
-        </p>
-      )}
-    </div>
-  )
+const FIELD_LABEL: Record<string, string> = {
+  intitule: 'intitulé',
+  surface: 'surface',
+  prix: 'prix',
+  agence_pct: 'frais d’agence',
+  dvf_m2: 'prix du marché',
+  code_postal: 'code postal (5 chiffres)',
+  etage: 'étage',
+  lien_annonce: 'lien de l’annonce',
+  charges_mensuelles: 'charges',
+  cout_specifique: 'coût des travaux',
 }
 
 /** Bloc repliable : garde la fiche courte, les réglages fins restent à un geste. */
@@ -95,6 +67,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
   const { toast, toastNode } = useToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'invalid'>('idle')
+  const [missing, setMissing] = useState<string[]>([])
 
   const { register, control, formState, trigger, setValue } = useForm<PropertyForm>({
     resolver: zodResolver(rental ? rentalPropertySchema : propertySchema) as Resolver<PropertyForm>,
@@ -115,11 +88,17 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
     const t = setTimeout(async () => {
       const parsed = (rental ? rentalPropertySchema : propertySchema).safeParse(values)
       if (!parsed.success) {
+        // On enregistre tout ce qui est correct ; seuls les champs en erreur gardent leur ancienne valeur.
+        const bad = new Set(parsed.error.issues.map((i) => String(i.path[0])))
+        const patch = Object.fromEntries(Object.entries(values).filter(([k]) => !bad.has(k)))
+        await db.properties.update(property.id, { ...patch, updated_at: Date.now() })
+        setMissing([...bad].map((k) => FIELD_LABEL[k] ?? k))
         setSaved('invalid')
         void trigger()
         return
       }
       await db.properties.update(property.id, { ...parsed.data, updated_at: Date.now() })
+      setMissing([])
       setSaved('saved')
     }, 400)
     return () => clearTimeout(t)
@@ -130,6 +109,10 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
     [values, property, settings, mission.honoraires, client, rental],
   )
   const coutM2 = coutTravauxM2({ ...property, ...values }, toCalcSettings(settings))
+  const maxMarche = useMemo(
+    () => (result ? prixMaxMarche(toCalcProperty({ ...property, ...values }), toCalcSettings(settings), toCalcFee(mission.honoraires)) : null),
+    [result, property, values, settings, mission.honoraires],
+  )
 
   return (
     <div>
@@ -138,22 +121,33 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
           ← {client.nom}
         </a>
         <span className={`text-xs ${saved === 'invalid' ? 'text-corail' : 'text-[var(--muted)]'}`} aria-live="polite">
-          {saved === 'saving' ? 'Enregistrement…' : saved === 'saved' ? 'Enregistré ✓' : saved === 'invalid' ? 'À compléter' : ''}
+          {saved === 'saving' ? 'Enregistrement…' : saved === 'saved' ? 'Enregistré ✓' : saved === 'invalid' ? `À corriger : ${missing.join(', ')}` : ''}
         </span>
       </div>
 
       {/* Bandeau compact toujours visible pendant la saisie */}
       {result && (
-        <div className="num sticky top-[calc(56px+env(safe-area-inset-top))] z-20 -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-2 text-sm backdrop-blur">
+        <div className="num sticky top-[calc(56px+env(safe-area-inset-top))] z-20 -mx-4 mb-2 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-2 text-xs backdrop-blur">
           <span>
-            <span className="text-[var(--muted)]">Total </span>
-            <strong>{formatEur(result.cout_total)}</strong>
+            <span className="block text-[var(--muted)]">Prix visé</span>
+            <strong className="text-sm">{formatEur(result.cible_fai)}</strong>
           </span>
-          <span className="text-[var(--muted)]">Négo {formatPct(result.gain_nego_pct)}</span>
-          {result.ecart_budget !== null && (
-            <span className={result.ecart_budget >= 0 ? 'text-vert' : 'text-corail'}>
-              {result.ecart_budget >= 0 ? '+' : ''}
-              {formatEur(result.ecart_budget)}
+          <span className="text-center">
+            <span className="block text-[var(--muted)]">Coût total</span>
+            <strong className="text-sm">{formatEur(result.cout_total)}</strong>
+          </span>
+          {result.ecart_budget !== null ? (
+            <span className="text-right">
+              <span className="block text-[var(--muted)]">Marge budget</span>
+              <strong className={`text-sm ${result.ecart_budget >= 0 ? 'text-vert' : 'text-corail'}`}>
+                {result.ecart_budget >= 0 ? '+' : ''}
+                {formatEur(result.ecart_budget)}
+              </strong>
+            </span>
+          ) : (
+            <span className="text-right">
+              <span className="block text-[var(--muted)]">Négociation</span>
+              <strong className="text-sm">{formatPct(result.gain_nego_pct)}</strong>
             </span>
           )}
         </div>
@@ -173,43 +167,18 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
             </dd>
           </dl>
         ) : result ? (
-          <>
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <p className="text-xs text-[var(--muted)]">Coût total</p>
-                <p className="num font-display text-2xl leading-tight font-bold">{formatEur(result.cout_total)}</p>
-              </div>
-              {result.ecart_budget !== null && (
-                <div className="text-right">
-                  <p className="text-xs text-[var(--muted)]">Écart budget</p>
-                  <p className={`num font-semibold ${result.ecart_budget >= 0 ? 'text-vert' : 'text-corail'}`}>
-                    {result.ecart_budget >= 0 ? '+' : ''}
-                    {formatEur(result.ecart_budget)}
-                  </p>
-                </div>
-              )}
-            </div>
-            <dl className="num mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
-              <dt className="text-[var(--muted)]">Prix cible FAI</dt>
-              <dd className="text-right font-medium">{formatEur(result.cible_fai)}</dd>
-              <dt className="text-[var(--muted)]">Négociation</dt>
-              <dd className="text-right">
-                {formatEur(result.gain_nego)} · {formatPct(result.gain_nego_pct)}
-              </dd>
-              <dt className="text-[var(--muted)]">Revient / m²</dt>
-              <dd className="text-right">{formatEur(result.revient_m2)}</dd>
-              <dt className="text-[var(--muted)]">Création de valeur</dt>
-              <dd className="text-right">{formatPct(result.creation_valeur_pct)}</dd>
-            </dl>
-            <MarketCompare result={result} surface={values.surface} dvf={values.dvf_m2} />
-            {result.plafond_nego_atteint && (
-              <p className="mt-1 text-xs text-corail">Négociation plafonnée à {formatPct(settings.nego_max_pct)}.</p>
-            )}
-            {!values.dvf_m2 && <p className="mt-1 text-xs text-[var(--muted)]">Sans DVF : négociation par défaut de {formatPct(settings.nego_defaut_pct)}.</p>}
-            <div className="mt-6">
-              <CostBar r={result} budget={client.budget} />
-            </div>
-          </>
+          <Projection
+            r={result}
+            surface={values.surface}
+            dvf={values.dvf_m2}
+            niveau={values.niveau}
+            coutM2={coutM2}
+            settings={settings}
+            fees={mission.honoraires}
+            budget={client.budget}
+            max={maxMarche}
+            onFindMarket={() => document.getElementById('marche')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          />
         ) : (
           <p className="text-sm text-[var(--muted)]">Saisissez la surface et le prix pour voir la projection.</p>
         )}
@@ -248,6 +217,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
               )}
             </More>
 
+            <div id="marche" className="scroll-mt-28" />
             <SectionTitle>Prix du marché</SectionTitle>
             <TextInput label="Adresse" autoComplete="off" placeholder="12 avenue Mozart" {...register('adresse')} />
             <div className="grid grid-cols-2 gap-3">
@@ -359,7 +329,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
         </div>
         <TextInput label="Lien de l’annonce" type="url" inputMode="url" autoCapitalize="off" {...register('lien_annonce')} error={e.lien_annonce?.message} />
         {values.lien_annonce && !e.lien_annonce && (
-          <a href={values.lien_annonce} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-egk underline dark:text-[#c9c5ff]">
+          <a href={/^https?:\/\//i.test(values.lien_annonce) ? values.lien_annonce : `https://${values.lien_annonce}`} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-egk underline dark:text-[#c9c5ff]">
             Ouvrir l’annonce ↗
           </a>
         )}
