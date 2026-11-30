@@ -11,7 +11,7 @@ export function isHeic(file: Blob & { name?: string }): boolean {
   return /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name ?? '')
 }
 
-async function decode(file: Blob): Promise<ImageBitmap> {
+export async function decode(file: Blob): Promise<ImageBitmap> {
   try {
     return await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch (err) {

@@ -7,15 +7,57 @@ import { db, type Client, type Mission, type Property, type Settings } from '../
 import { computeProperty } from '../../domain/compute'
 import { DPE, NIVEAU_DESCRIPTION, NIVEAU_LABEL, PROPERTY_STATUT } from '../../domain/labels'
 import { propertySchema, rentalPropertySchema, type PropertyForm } from '../../domain/schemas'
-import { coutTravauxM2 } from '../../lib/calc'
+import { coutTravauxM2, type CalcResult } from '../../lib/calc'
 import { formatEur, formatPct } from '../../lib/format'
 import { toCalcSettings } from '../../db/repo'
 import { href, navigate } from '../../router/hashRouter'
 import { Button, Card, ConfirmDialog, Empty, NumInput, SectionTitle, Segmented, Select, TextInput, Toggle, useToast } from '../../ui/ui'
 import { CostBar } from './CostBar'
+import { MarketPanel } from './MarketPanel'
 import { PhotoStrip } from './PhotoStrip'
 
 const DVF_URL = 'https://explore.data.gouv.fr/fr/immobilier'
+
+/**
+ * Prix de l'annonce au m² face au marché. Les ventes DVF sont des prix nets vendeur :
+ * la comparaison juste se fait hors frais d'agence.
+ */
+function MarketCompare({ result, surface, dvf }: { result: CalcResult; surface: number; dvf: number | null | undefined }) {
+  if (!(surface > 0)) return null
+  const faiM2 = result.fai_affiche / surface
+  const netM2 = result.net_affiche / surface
+  const cibleM2 = result.cible_net / surface
+  const ecart = dvf ? ((netM2 - dvf) / dvf) * 100 : null
+  return (
+    <div className="mt-3 rounded-xl bg-[var(--accent-soft)] p-3">
+      <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
+        <dt className="text-[var(--muted)]">Annonce, au m²</dt>
+        <dd className="text-right">
+          {formatEur(faiM2)}
+          {result.ag > 0 && <span className="block text-xs text-[var(--muted)]">{formatEur(netM2)} hors frais d’agence</span>}
+        </dd>
+        <dt className="text-[var(--muted)]">Marché (DVF), au m²</dt>
+        <dd className="text-right font-medium">{dvf ? formatEur(dvf) : 'à renseigner'}</dd>
+        {ecart !== null && (
+          <>
+            <dt className="text-[var(--muted)]">Annonce vs marché</dt>
+            <dd className={`text-right font-semibold ${ecart > 0 ? 'text-corail' : 'text-vert'}`}>
+              {ecart > 0 ? '+' : ''}
+              {formatPct(ecart)}
+            </dd>
+            <dt className="text-[var(--muted)]">Prix cible, au m²</dt>
+            <dd className="text-right">{formatEur(cibleM2)}</dd>
+          </>
+        )}
+      </dl>
+      {ecart !== null && (
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          {ecart > 0 ? `L’annonce est ${formatPct(ecart)} au-dessus des ventes réelles du secteur.` : `L’annonce est ${formatPct(-ecart)} sous les ventes réelles du secteur.`}
+        </p>
+      )}
+    </div>
+  )
+}
 
 /** Bloc repliable : garde la fiche courte, les réglages fins restent à un geste. */
 function More({ title, summary, open, children }: { title: string; summary: string; open?: boolean; children: React.ReactNode }) {
@@ -54,7 +96,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'invalid'>('idle')
 
-  const { register, control, formState, trigger } = useForm<PropertyForm>({
+  const { register, control, formState, trigger, setValue } = useForm<PropertyForm>({
     resolver: zodResolver(rental ? rentalPropertySchema : propertySchema) as Resolver<PropertyForm>,
     mode: 'onChange',
     defaultValues: property,
@@ -159,6 +201,7 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
               <dt className="text-[var(--muted)]">Création de valeur</dt>
               <dd className="text-right">{formatPct(result.creation_valeur_pct)}</dd>
             </dl>
+            <MarketCompare result={result} surface={values.surface} dvf={values.dvf_m2} />
             {result.plafond_nego_atteint && (
               <p className="mt-1 text-xs text-corail">Négociation plafonnée à {formatPct(settings.nego_max_pct)}.</p>
             )}
@@ -204,25 +247,45 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
                 </div>
               )}
             </More>
+
+            <SectionTitle>Prix du marché</SectionTitle>
+            <TextInput label="Adresse" autoComplete="off" placeholder="12 avenue Mozart" {...register('adresse')} />
+            <div className="grid grid-cols-2 gap-3">
+              <TextInput label="Code postal" inputMode="numeric" maxLength={5} {...register('code_postal')} error={e.code_postal?.message} />
+              <TextInput label="Quartier" {...register('quartier')} />
+            </div>
             <Controller
               control={control}
               name="dvf_m2"
               render={({ field }) => (
                 <NumInput
-                  label="Médiane DVF"
+                  label="Prix du marché (médiane DVF)"
                   suffix="€/m²"
                   integer
                   value={field.value}
-                  onChange={field.onChange}
+                  onChange={(v) => {
+                    field.onChange(v)
+                    setValue('dvf_detail', v ? 'Saisie manuelle' : null, { shouldDirty: true })
+                  }}
                   error={e.dvf_m2?.message}
-                  hint={
-                    <a href={DVF_URL} target="_blank" rel="noopener noreferrer" className="text-indigo-egk underline dark:text-[#c9c5ff]">
-                      Relever la médiane sur explore.data.gouv.fr ↗
-                    </a>
-                  }
+                  hint="Prix au m² réellement payé lors des ventes récentes autour du bien."
                 />
               )}
             />
+            <MarketPanel
+              adresse={values.adresse}
+              codePostal={values.code_postal}
+              surface={values.surface || null}
+              current={values.dvf_m2}
+              detail={values.dvf_detail}
+              onApply={(m2, detail) => {
+                setValue('dvf_m2', m2, { shouldDirty: true, shouldValidate: true })
+                setValue('dvf_detail', detail, { shouldDirty: true })
+              }}
+            />
+            <a href={DVF_URL} target="_blank" rel="noopener noreferrer" className="inline-block text-xs text-indigo-egk underline dark:text-[#c9c5ff]">
+              Voir les ventes sur la carte officielle (explore.data.gouv.fr) ↗
+            </a>
 
             <SectionTitle>Travaux</SectionTitle>
             <Controller
@@ -274,12 +337,16 @@ function PropertyEditor({ property, mission, client, settings }: { property: Pro
 
         <TextInput label="Note pour le client" multiline {...register('note_client')} hint="Reprise dans le dossier envoyé au client." />
 
-        <More title="Plus d’informations" summary="Adresse, étage, DPE, lien de l’annonce, statut">
-        <TextInput label="Adresse" autoComplete="off" {...register('adresse')} />
-        <div className="grid grid-cols-2 gap-3">
-          <TextInput label="Code postal" inputMode="numeric" maxLength={5} {...register('code_postal')} error={e.code_postal?.message} />
-          <TextInput label="Quartier" {...register('quartier')} />
-        </div>
+        <More title="Plus d’informations" summary={rental ? 'Adresse, étage, DPE, lien de l’annonce, statut' : 'Étage, DPE, charges, lien de l’annonce, statut'}>
+        {rental && (
+          <>
+            <TextInput label="Adresse" autoComplete="off" {...register('adresse')} />
+            <div className="grid grid-cols-2 gap-3">
+              <TextInput label="Code postal" inputMode="numeric" maxLength={5} {...register('code_postal')} error={e.code_postal?.message} />
+              <TextInput label="Quartier" {...register('quartier')} />
+            </div>
+          </>
+        )}
         <div className="grid grid-cols-2 items-end gap-3">
           <Controller control={control} name="etage" render={({ field }) => <NumInput label="Étage" integer value={field.value} onChange={field.onChange} error={e.etage?.message} />} />
           <Controller control={control} name="ascenseur" render={({ field }) => <Toggle label="Ascenseur" checked={field.value} onChange={field.onChange} />} />

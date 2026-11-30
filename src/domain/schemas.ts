@@ -58,6 +58,7 @@ export const propertySchema = z.object({
   agence_pct: pct(20),
   prix_fai: z.boolean(),
   dvf_m2: montantOpt,
+  dvf_detail: z.string().nullable().optional(),
   niveau: z.enum(['aucun', 'embellissement', 'complete', 'premium']),
   cout_specifique: montantOpt,
   renovation_egk: z.boolean(),

@@ -95,6 +95,8 @@ export interface Property {
   agence_pct: number
   prix_fai: boolean
   dvf_m2: number | null
+  /** Détail de la médiane DVF retenue (source, rayon, période, nombre de ventes). */
+  dvf_detail?: string | null
   niveau: NiveauTravaux
   cout_specifique: number | null
   renovation_egk: boolean

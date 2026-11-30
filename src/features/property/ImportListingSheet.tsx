@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createProperty } from '../../db/actions'
 import { db, type Property } from '../../db/schema'
 import { formatEur, formatPct } from '../../lib/format'
@@ -40,6 +40,29 @@ export function ImportListingSheet({ open, missionId, onClose }: { open: boolean
   const parsed = useMemo(() => (text.trim().length > 10 ? parseListing(text) : null), [text])
   const rows = useMemo(() => (parsed ? rowsOf(parsed) : []), [parsed])
   const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText
+  const [pasteHint, setPasteHint] = useState(false)
+  const [ocr, setOcr] = useState<{ pct: number; label: string } | null>(null)
+  const [ocrError, setOcrError] = useState<string | null>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  const gallery = useRef<HTMLInputElement>(null)
+
+  const onImage = async (file: File | undefined) => {
+    if (!file) return
+    setOcrError(null)
+    setOcr({ pct: 0, label: 'Préparation…' })
+    try {
+      const { readImageText } = await import('../../lib/ocr')
+      const t = await readImageText(file, (pct, label) => setOcr({ pct, label }))
+      if (t.trim().length < 10) setOcrError('Aucun texte lisible. Reprenez la photo bien droite, nette et proche du texte.')
+      else setText(t)
+    } catch {
+      setOcrError(navigator.onLine ? 'La lecture a échoué. Réessayez avec une image plus nette.' : 'La première lecture nécessite une connexion (téléchargement du lecteur).')
+    } finally {
+      setOcr(null)
+      if (camera.current) camera.current.value = ''
+      if (gallery.current) gallery.current.value = ''
+    }
+  }
 
   const reset = () => {
     setText('')
@@ -56,27 +79,54 @@ export function ImportListingSheet({ open, missionId, onClose }: { open: boolean
       }}
     >
       <div className="space-y-3">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
-          <li>Copiez le texte de l’annonce (site, appli, e-mail de l’agence).</li>
-          <li>
-            Sur une <strong>photo ou une capture d’écran</strong> : ouvrez-la dans Photos, appuyez longuement sur le texte, « Tout sélectionner » puis « Copier ».
-          </li>
-          <li>Collez ci-dessous : les informations sont reconnues automatiquement.</li>
-        </ol>
+        <p className="text-sm text-[var(--muted)]">
+          Photographiez l’annonce (vitrine, écran, papier) ou choisissez une capture d’écran : le texte est lu sur le téléphone et les informations sont reconnues.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button disabled={ocr !== null} onClick={() => camera.current?.click()}>
+            Photographier
+          </Button>
+          <Button disabled={ocr !== null} onClick={() => gallery.current?.click()}>
+            Capture d’écran
+          </Button>
+        </div>
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onImage(e.target.files?.[0])} />
+        <input ref={gallery} type="file" accept="image/*,.heic,.heif" hidden onChange={(e) => void onImage(e.target.files?.[0])} data-testid="ocr-input" />
+        {ocr && (
+          <div aria-live="polite">
+            <div className="h-2 overflow-hidden rounded-full bg-[var(--accent-soft)]">
+              <div className="h-full bg-indigo-egk transition-all" style={{ width: `${Math.round(ocr.pct * 100)}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {ocr.label} {Math.round(ocr.pct * 100)} %{ocr.pct < 0.3 ? ' — la première fois, le lecteur se télécharge (≈ 6 Mo).' : ''}
+            </p>
+          </div>
+        )}
+        {ocrError && <p className="text-xs text-corail">{ocrError}</p>}
+
+        <p className="pt-1 text-sm text-[var(--muted)]">Ou, si vous avez copié le texte d’une annonce (site, appli, e-mail) :</p>
         {canPaste && (
           <Button
             variant="secondary"
             block
             onClick={async () => {
+              setPasteHint(false)
               try {
-                setText(await navigator.clipboard.readText())
+                const t = await navigator.clipboard.readText()
+                if (t.trim()) setText(t)
+                else setPasteHint(true)
               } catch {
-                /* l’utilisateur a refusé : il peut coller à la main */
+                setPasteHint(true)
               }
             }}
           >
             Coller le texte copié
           </Button>
+        )}
+        {pasteHint && (
+          <p className="text-xs text-corail">
+            L’iPhone n’a pas transmis le texte. Touchez la zone ci-dessous, maintenez le doigt appuyé, puis choisissez « Coller ».
+          </p>
         )}
         <textarea
           value={text}

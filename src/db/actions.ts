@@ -70,6 +70,7 @@ export function newProperty(mission_id: string, settings: Settings, rang: number
     agence_pct: settings.agence_defaut_pct,
     prix_fai: true,
     dvf_m2: null,
+    dvf_detail: null,
     niveau: 'aucun',
     cout_specifique: null,
     renovation_egk: false,

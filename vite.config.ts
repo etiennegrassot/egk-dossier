@@ -48,6 +48,12 @@ export default defineConfig({
         globIgnores: ['splash/**', '**/heic2any-*.js'],
         runtimeCaching: [
           {
+            // Lecteur de texte (OCR) : téléchargé à la première utilisation, puis disponible hors connexion.
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js|tesseract\.js-core|@tesseract\.js-data)/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'egk-ocr', expiration: { maxEntries: 20 }, cacheableResponse: { statuses: [0, 200] } },
+          },
+          {
             urlPattern: /heic2any-.*\.js$/,
             handler: 'CacheFirst',
             options: { cacheName: 'egk-heic', expiration: { maxEntries: 2 } },
