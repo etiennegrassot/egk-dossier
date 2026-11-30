@@ -1,4 +1,4 @@
-import logoUrl from '../../assets-src/logo-egk.jpg'
+import logoUrl from '../../assets-src/logo-egk-small.jpg'
 
 /** Logo EGK, toujours posé sur une pastille blanche (le fichier source a un fond blanc). */
 export function Logo({ className = 'size-10' }: { className?: string }) {

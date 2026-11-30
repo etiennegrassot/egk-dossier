@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 /** Bandeau « Nouvelle version disponible » quand un nouveau service worker est prêt. */
@@ -7,6 +8,13 @@ export function UpdatePrompt() {
     offlineReady: [offlineReady, setOfflineReady],
     updateServiceWorker,
   } = useRegisterSW()
+
+  // Le message « prête hors connexion » est informatif : il disparaît tout seul.
+  useEffect(() => {
+    if (!offlineReady) return
+    const t = setTimeout(() => setOfflineReady(false), 4000)
+    return () => clearTimeout(t)
+  }, [offlineReady, setOfflineReady])
 
   if (!needRefresh && !offlineReady) return null
   return (

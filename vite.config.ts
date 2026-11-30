@@ -3,7 +3,9 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+// Adresse publique : https://etiennegrassot.github.io/egk-dossier/
 export default defineConfig({
+  base: '/egk-dossier/',
   plugins: [
     react(),
     tailwindcss(),
@@ -16,8 +18,8 @@ export default defineConfig({
         short_name: 'EGK Dossier',
         description: 'Dossiers d’acquisition EGK Consulting',
         lang: 'fr',
-        start_url: '/',
-        scope: '/',
+        start_url: './',
+        scope: './',
         display: 'standalone',
         orientation: 'portrait',
         theme_color: '#3F3A96',
@@ -32,7 +34,7 @@ export default defineConfig({
       workbox: {
         // Tout est mis en cache, polices comprises : l'app marche en mode avion.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg}'],
-        navigateFallback: '/index.html',
+        navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         // Écrans de démarrage iOS : lus par iOS à l'installation, inutile de les précacher.
         globIgnores: ['splash/**'],

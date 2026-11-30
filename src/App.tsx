@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { Logo } from './components/Logo'
 import { TabBar, type Tab } from './components/TabBar'
 import { UpdatePrompt } from './components/UpdatePrompt'
+import { ClientPage } from './features/clients/ClientPage'
+import { ClientsPage } from './features/clients/ClientsPage'
 import { EngineCheck } from './features/demo/EngineCheck'
-
-const TITLES: Record<Tab, string> = { clients: 'Clients', honoraires: 'Honoraires', reglages: 'Réglages' }
+import { PropertyPage } from './features/property/PropertyPage'
+import { SettingsPage } from './features/settings/SettingsPage'
+import { navigate, useRoute, type Route } from './router/hashRouter'
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine)
@@ -21,27 +24,45 @@ function useOnline() {
   return online
 }
 
+const tabOf = (r: Route): Tab => (r.name === 'honoraires' ? 'honoraires' : r.name === 'reglages' ? 'reglages' : 'clients')
+
+const TITLE: Record<Route['name'], string> = {
+  clients: 'Clients',
+  client: 'Fiche client',
+  bien: 'Fiche bien',
+  honoraires: 'Honoraires',
+  reglages: 'Réglages',
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('clients')
+  const route = useRoute()
   const online = useOnline()
 
   return (
     <div className="min-h-full">
       <header className="pt-safe sticky top-0 z-30 bg-indigo-egk text-white">
-        <div className="mx-auto flex h-14 max-w-xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
           <Logo />
-          <h1 className="flex-1 text-xl font-bold">{TITLES[tab]}</h1>
+          <h1 className="flex-1 truncate text-xl font-bold">{TITLE[route.name]}</h1>
           {!online && <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs">Hors ligne</span>}
         </div>
       </header>
 
-      <main className="mx-auto max-w-xl px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]">
-        {tab === 'clients' && <EngineCheck />}
-        {tab !== 'clients' && <p className="text-[var(--muted)]">Écran prévu au lot suivant.</p>}
+      <main className="mx-auto max-w-3xl px-4 pt-4 pb-[calc(88px+env(safe-area-inset-bottom))]">
+        {route.name === 'clients' && <ClientsPage />}
+        {route.name === 'client' && <ClientPage id={route.id} missionId={route.mission} />}
+        {route.name === 'bien' && <PropertyPage id={route.id} />}
+        {route.name === 'honoraires' && (
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--muted)]">Le simulateur comparant les modèles A/B/C arrive au lot 5. En attendant, contrôle du moteur :</p>
+            <EngineCheck />
+          </div>
+        )}
+        {route.name === 'reglages' && <SettingsPage />}
       </main>
 
       <UpdatePrompt />
-      <TabBar active={tab} onChange={setTab} />
+      <TabBar active={tabOf(route)} onChange={(t) => navigate({ name: t })} />
     </div>
   )
 }
