@@ -11,6 +11,8 @@ import { formatEur, formatPct } from '../../lib/format'
 import { navigate } from '../../router/hashRouter'
 import { Button, Card, ConfirmDialog, NumInput, SectionTitle, Segmented, Sheet, TextInput, useToast } from '../../ui/ui'
 import { FeeFields } from '../fees/FeeFields'
+import { BackupSection } from './BackupSection'
+import { LockSection } from './LockSection'
 
 export function SettingsPage() {
   const settings = useLiveQuery(() => db.settings.get('main'))
@@ -21,6 +23,8 @@ export function SettingsPage() {
   if (!settings || !models) return null
   return (
     <div>
+      <BackupSection settings={settings} onMessage={toast} />
+      <LockSection settings={settings} onMessage={toast} />
       <SettingsForm settings={settings} onSaved={() => toast('Réglages enregistrés')} />
 
       <SectionTitle action={<Button variant="secondary" onClick={() => setEditing('new')}>+ Modèle</Button>}>Modèles d’honoraires</SectionTitle>
@@ -49,8 +53,6 @@ export function SettingsPage() {
 
       <DemoData onDone={toast} />
 
-      <SectionTitle>À venir</SectionTitle>
-      <p className="text-sm text-[var(--muted)]">Sauvegarde / import et code de verrouillage : lot 4.</p>
 
       <FeeModelSheet model={editing} count={models.length} onClose={() => setEditing(null)} onSaved={() => toast('Modèle enregistré')} />
       {toastNode}

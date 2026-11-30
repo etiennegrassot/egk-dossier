@@ -1,4 +1,7 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
+import { LockScreen, useLock } from './components/LockScreen'
+import { db } from './db/schema'
 import { Logo } from './components/Logo'
 import { TabBar, type Tab } from './components/TabBar'
 import { UpdatePrompt } from './components/UpdatePrompt'
@@ -37,6 +40,10 @@ const TITLE: Record<Route['name'], string> = {
 export default function App() {
   const route = useRoute()
   const online = useOnline()
+  const settings = useLiveQuery(() => db.settings.get('main'))
+  const { locked, unlock } = useLock(settings)
+  if (settings === undefined) return null
+  if (locked && settings?.lock) return <LockScreen lock={settings.lock} onUnlock={unlock} />
 
   return (
     <div className="min-h-full">

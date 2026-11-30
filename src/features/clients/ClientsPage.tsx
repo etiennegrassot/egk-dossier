@@ -8,6 +8,7 @@ import { href, navigate } from '../../router/hashRouter'
 import { Badge, Button, Empty } from '../../ui/ui'
 import { createClient, createMission, defaultMissionForm } from '../../db/actions'
 import { ClientFormSheet } from './ClientFormSheet'
+import { BACKUP_REMINDER_DAYS, daysSince } from '../settings/BackupSection'
 
 const FILTERS: { value: ClientStatut | 'tous' | 'ouverts'; label: string }[] = [
   { value: 'ouverts', label: 'En cours' },
@@ -25,6 +26,7 @@ export function ClientsPage() {
   const [creating, setCreating] = useState(false)
 
   const clients = useLiveQuery(() => db.clients.orderBy('updated_at').reverse().toArray())
+  const settings = useLiveQuery(() => db.settings.get('main'))
   const counts = useLiveQuery(async () => {
     const [missions, props] = await Promise.all([db.missions.toArray(), db.properties.toArray()])
     const byMission = new Map<string, number>()
@@ -35,6 +37,8 @@ export function ClientsPage() {
   })
 
   if (!clients) return null
+  const days = daysSince(settings?.derniere_sauvegarde)
+  const remind = clients.length > 0 && settings && (days === null || days >= BACKUP_REMINDER_DAYS)
 
   const list = clients.filter((c) => {
     if (filter === 'ouverts' && !(c.statut === 'actif' || c.statut === 'en_negociation')) return false
@@ -45,6 +49,20 @@ export function ClientsPage() {
 
   return (
     <div className="space-y-3">
+      {remind && (
+        <button
+          onClick={() => navigate({ name: 'reglages' })}
+          className="flex w-full items-center gap-3 rounded-2xl border border-corail/40 bg-corail/10 p-3 text-left text-sm"
+        >
+          <span className="text-xl" aria-hidden>
+            ⚠︎
+          </span>
+          <span className="flex-1">
+            <span className="block font-medium">{days === null ? 'Aucune sauvegarde de vos données' : `Dernière sauvegarde il y a ${days} jours`}</span>
+            <span className="block text-[var(--muted)]">Vos données ne sont que sur ce téléphone. Sauvegarder maintenant ›</span>
+          </span>
+        </button>
+      )}
       <div className="flex gap-2">
         <input
           type="search"

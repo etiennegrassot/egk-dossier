@@ -24,6 +24,8 @@ export interface Settings {
   consultant: Consultant
   critere_reco: 'creation_valeur' | 'revient_m2'
   derniere_sauvegarde: number | null
+  /** Code de verrouillage (empreinte, jamais le code en clair) ; null = désactivé. */
+  lock?: { hash: string; salt: string } | null
 }
 
 export type ClientStatut = 'actif' | 'en_negociation' | 'gagne' | 'perdu' | 'archive'

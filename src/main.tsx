@@ -38,6 +38,8 @@ async function openDatabase() {
 
 openDatabase()
   .then(() => {
+    // Demande au navigateur de ne pas effacer les données en cas de manque d'espace.
+    void navigator.storage?.persist?.().catch(() => false)
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <ErrorBoundary>
