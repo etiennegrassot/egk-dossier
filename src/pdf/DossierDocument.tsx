@@ -51,12 +51,12 @@ function Footer({ d, t }: { d: DossierData; t: Texts }) {
   )
 }
 
-function Line({ label, value, sub, bold, color }: { label: string; value: string; sub?: string; bold?: boolean; color?: string }) {
+function Line({ label, value, sub, bold, color, k = 1 }: { label: string; value: string; sub?: string; bold?: boolean; color?: string; k?: number }) {
   return (
     <View style={[s.between, { paddingVertical: 3, borderBottomWidth: 0.5, borderBottomColor: C.border }]}>
       <View style={{ flex: 1, paddingRight: 8 }}>
         <Text style={bold ? { fontWeight: 700 } : {}}>{label}</Text>
-        {sub ? <Text style={[s.muted, { fontSize: 8 }]}>{sub}</Text> : null}
+        {sub ? <Text style={[s.muted, { fontSize: 8 * k }]}>{sub}</Text> : null}
       </View>
       <Text style={{ fontWeight: bold ? 700 : 500, color: color ?? C.text }}>{value}</Text>
     </View>
@@ -142,6 +142,11 @@ const costOf = (b: DossierBien, d: DossierData) => (d.showFees ? b.r.cout_total 
 
 function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t: Texts }) {
   const r = b.r
+  // Fiche seule : tout est agrandi pour occuper la page (lisible sur un téléphone).
+  const big = d.biens.length === 1
+  const k = big ? 1.18 : 1
+  const z = (n: number) => Math.round(n * k * 10) / 10
+  const photoH = big ? 175 : 170
   const cost = costOf(b, d)
   const details = [
     `${t.surface} ${String(b.surface).replace('.', d.lang === 'en' ? '.' : ',')} m²`,
@@ -155,29 +160,47 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
   const dpe = d.missionType === 'investissement' ? dpeStatut(b.dpe) : null
   const [p1, ...others] = b.photos
 
+  // Fiche seule avec photos : marché et travaux côte à côte pour tenir sur une page.
+  const sideBySide = big && b.photos.length > 0 && !!b.dvf_m2 && !b.rendement
+  const travauxBox = (mt: number, fl: number) => (
+  <View style={[s.box, { marginTop: mt, flex: fl || undefined }]} wrap={false}>
+      <Text style={[s.h3, { fontSize: z(11) }]}>{t.niveaux[b.niveau]}</Text>
+      {b.niveau !== 'aucun' && <Text style={{ fontFamily: 'Urbanist', fontWeight: 700, fontSize: z(13), color: C.corail, marginBottom: 3 }}>{`${fe(r.cout_m2, t)}${t.parM2}`}</Text>}
+      <Text>{t.niveauxDesc[b.niveau]}</Text>
+      {b.niveau !== 'aucun' && (
+        <Text style={[s.muted, { marginTop: 3, fontSize: z(8.5) }]}>
+          {`${String(b.surface).replace('.', d.lang === 'en' ? '.' : ',')} m² × ${fe(r.cout_m2, t)}${t.parM2} = ${fe(r.travaux, t)}, + ${fp(d.hypotheses.aleas_pct, t)} ${t.aleas} = ${fe(r.travaux_tot, t)}`}
+          {b.niveau === 'premium' ? `\n${t.fourchettePremium}` : ''}
+        </Text>
+      )}
+      {b.renovation_egk && <Text style={[s.badge, { fontSize: z(8.5), marginTop: 5, backgroundColor: C.lavande, color: C.indigo }]}>{t.renovationEgk}</Text>}
+      {dpe && dpe.niveau !== 'ok' && d.lang === 'fr' && <Text style={{ marginTop: 5, color: C.corail, fontSize: z(8.5) }}>{dpe.message}</Text>}
+    </View>
+  )
+
   return (
-    <Page size="A4" style={s.page}>
+    <Page size="A4" style={[s.page, { fontSize: z(9.5) }]}>
       <View style={s.between}>
         <View style={{ flex: 1 }}>
           {d.biens.length > 1 && (
-            <Text style={[s.muted, { fontSize: 8.5 }]}>
+            <Text style={[s.muted, { fontSize: z(8.5) }]}>
               {t.bien} {i + 1}
               {b.id === d.reco?.id ? `  ·  ${t.recommande}` : ''}
             </Text>
           )}
-          <Text style={[s.h2, { fontSize: 18, marginBottom: 2 }]}>{b.intitule}</Text>
+          <Text style={[s.h2, { fontSize: z(18), marginBottom: 2 }]}>{b.intitule}</Text>
           {lieu ? <Text style={s.muted}>{lieu}</Text> : null}
           <Text style={[s.muted, { marginTop: 2 }]}>{details.join(' · ')}</Text>
         </View>
       </View>
 
       {b.photos.length > 0 && (
-        <View style={[s.row, { marginTop: 10, height: 170 }]}>
-          {p1 && <Image src={p1} style={{ flex: others.length ? 2 : 1, height: 170, objectFit: 'cover', borderRadius: 6 }} />}
+        <View style={[s.row, { marginTop: 10, height: photoH }]}>
+          {p1 && <Image src={p1} style={{ flex: others.length ? 2 : 1, height: photoH, objectFit: 'cover', borderRadius: 6 }} />}
           {others.length > 0 && (
             <View style={{ flex: 1, marginLeft: 6 }}>
               {others.map((ph, k) => (
-                <Image key={k} src={ph} style={{ height: others.length === 2 ? 82 : 170, marginTop: k ? 6 : 0, objectFit: 'cover', borderRadius: 6 }} />
+                <Image key={k} src={ph} style={{ height: others.length === 2 ? (photoH - 6) / 2 : photoH, marginTop: k ? 6 : 0, objectFit: 'cover', borderRadius: 6 }} />
               ))}
             </View>
           )}
@@ -187,36 +210,42 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
       <View style={[s.row, { marginTop: 12 }]}>
         {/* Prix */}
         <View style={[s.box, { flex: 1, marginRight: 8 }]}>
-          <Text style={s.h3}>{t.prixAffiche}</Text>
-          <Line label={r.ag > 0 ? `${t.prixAffiche}, ${t.fai}` : t.prixAffiche} value={fe(r.fai_affiche, t)} sub={`${fe(r.fai_affiche / b.surface, t)}${t.parM2}`} />
-          {r.ag > 0 && <Line label={t.horsFai} value={fe(r.net_affiche, t)} />}
-          <Line label={t.negociation} value={`−${fp(r.gain_nego_pct, t)}`} sub={`−${fe(r.gain_nego, t)}`} color={C.vert} />
+          <Text style={[s.h3, { fontSize: z(11) }]}>{t.prixAffiche}</Text>
+          <Line k={k} label={r.ag > 0 ? `${t.prixAffiche}, ${t.fai}` : t.prixAffiche} value={fe(r.fai_affiche, t)} sub={`${fe(r.fai_affiche / b.surface, t)}${t.parM2}`} />
+          {r.ag > 0 && <Line k={k} label={t.horsFai} value={fe(r.net_affiche, t)} />}
+          <Line k={k} label={t.negociation} value={`−${fp(r.gain_nego_pct, t)}`} sub={`−${fe(r.gain_nego, t)}`} color={C.vert} />
           <View style={{ marginTop: 6, backgroundColor: C.lavande, borderRadius: 6, padding: 6 }}>
-            <Text style={[s.muted, { fontSize: 8 }]}>{t.prixNegocie}</Text>
-            <Text style={{ fontFamily: 'Urbanist', fontWeight: 700, fontSize: 15 }}>{fe(r.cible_fai, t)}</Text>
-            <Text style={[s.muted, { fontSize: 8 }]}>{[r.ag > 0 ? t.fai : null, `${fe(r.cible_fai / b.surface, t)}${t.parM2}`].filter(Boolean).join(' · ')}</Text>
-            {r.ag > 0 && <Text style={[s.muted, { fontSize: 8 }]}>{`${fe(r.cible_net, t)} ${t.horsFai}`}</Text>}
+            <Text style={[s.muted, { fontSize: z(8) }]}>{t.prixNegocie}</Text>
+            <Text style={{ fontFamily: 'Urbanist', fontWeight: 700, fontSize: z(15) }}>{fe(r.cible_fai, t)}</Text>
+            <Text style={[s.muted, { fontSize: z(8) }]}>{[r.ag > 0 ? t.fai : null, `${fe(r.cible_fai / b.surface, t)}${t.parM2}`].filter(Boolean).join(' · ')}</Text>
+            {r.ag > 0 && <Text style={[s.muted, { fontSize: z(8) }]}>{`${fe(r.cible_net, t)} ${t.horsFai}`}</Text>}
           </View>
-          {d.comptant && <Text style={[s.badge, { marginTop: 6 }]}>{t.comptant}</Text>}
+          {d.comptant && <Text style={[s.badge, { fontSize: z(8.5), marginTop: 6 }]}>{t.comptant}</Text>}
         </View>
 
         {/* Coût */}
         <View style={[s.box, { flex: 1 }]}>
-          <Text style={s.h3}>{d.showFees ? t.coutTotal : t.coutAcquisition}</Text>
-          <Line label={t.prixNegocie} value={fe(r.cible_fai, t)} />
-          <Line label={t.notaire} value={fe(r.notaire, t)} sub={`${fp(d.hypotheses.notaire_pct, t)} · ${t.horsFai}`} />
-          <Line label={t.travaux} value={fe(r.travaux_tot, t)} sub={t.niveaux[b.niveau]} color={r.travaux_tot > 0 ? C.corail : undefined} />
-          {d.showFees && <Line label={t.honoraires} value={fe(r.honoraires, t)} sub={d.fees.vat_mode === 'TTC' ? t.ttc : t.ht} />}
+          <Text style={[s.h3, { fontSize: z(11) }]}>{d.showFees ? t.coutTotal : t.coutAcquisition}</Text>
+          <Line k={k} label={t.prixNegocie} value={fe(r.cible_fai, t)} />
+          <Line k={k} label={t.notaire} value={fe(r.notaire, t)} sub={`${fp(d.hypotheses.notaire_pct, t)} · ${t.horsFai}`} />
+          <Line
+            k={k}
+            label={t.travaux}
+            value={fe(r.travaux_tot, t)}
+            sub={b.niveau === 'aucun' ? t.niveaux.aucun : `${t.niveaux[b.niveau]} · ${fe(r.cout_m2, t)}${t.parM2} + ${fp(d.hypotheses.aleas_pct, t)} ${t.aleas}`}
+            color={r.travaux_tot > 0 ? C.corail : undefined}
+          />
+          {d.showFees && <Line k={k} label={t.honoraires} value={fe(r.honoraires, t)} sub={d.fees.vat_mode === 'TTC' ? t.ttc : t.ht} />}
           <View style={{ marginTop: 6, backgroundColor: C.indigo, borderRadius: 6, padding: 6 }}>
-            <Text style={{ color: '#D9D7F5', fontSize: 8 }}>{d.showFees ? t.coutTotal : t.coutAcquisition}</Text>
-            <Text style={{ color: '#fff', fontFamily: 'Urbanist', fontWeight: 700, fontSize: 15 }}>{fe(cost, t)}</Text>
-            <Text style={{ color: '#D9D7F5', fontSize: 8 }}>
+            <Text style={{ color: '#D9D7F5', fontSize: z(8) }}>{d.showFees ? t.coutTotal : t.coutAcquisition}</Text>
+            <Text style={{ color: '#fff', fontFamily: 'Urbanist', fontWeight: 700, fontSize: z(15) }}>{fe(cost, t)}</Text>
+            <Text style={{ color: '#D9D7F5', fontSize: z(8) }}>
               {`${fe(cost / b.surface, t)}${t.parM2} ${t.toutCompris}`}
             </Text>
           </View>
           <CostBar b={b} d={d} />
           {d.budget ? (
-            <Text style={{ fontSize: 8.5, marginTop: 2, color: cost <= d.budget ? C.vert : C.corail }}>
+            <Text style={{ fontSize: z(8.5), marginTop: 2, color: cost <= d.budget ? C.vert : C.corail }}>
               {t.budget} {fe(d.budget, t)}{t.sep}{cost <= d.budget ? t.resteBudget(fe(d.budget - cost, t)) : t.depasseBudget(fe(cost - d.budget, t))}
             </Text>
           ) : null}
@@ -226,9 +255,9 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
       {(b.dvf_m2 || b.rendement) && (
         <View style={[s.row, { marginTop: 8 }]}>
           {b.dvf_m2 ? (
-            <View style={[s.soft, { flex: 1, marginRight: b.rendement ? 8 : 0 }]}>
-              <Text style={s.h3}>{t.marche}</Text>
-              <Text style={{ fontFamily: 'Urbanist', fontWeight: 700, fontSize: 14 }}>
+            <View style={[s.soft, { flex: 1, marginRight: b.rendement ? 8 : 0 }]} wrap={false}>
+              <Text style={[s.h3, { fontSize: z(11) }]}>{t.marche}</Text>
+              <Text style={{ fontFamily: 'Urbanist', fontWeight: 700, fontSize: z(14) }}>
                 {`${fe(b.dvf_m2, t)}${t.parM2}`}
               </Text>
               {annonceVsMarche !== null && (
@@ -243,9 +272,11 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
               )}
             </View>
           ) : null}
+          {sideBySide && <View style={{ width: 8 }} />}
+          {sideBySide && travauxBox(0, 1)}
           {b.rendement ? (
             <View style={[s.soft, { flex: 1 }]}>
-              <Text style={s.h3}>
+              <Text style={[s.h3, { fontSize: z(11) }]}>
                 {t.rendement}
                 {d.typeLocation ? ` · ${t.typeLocation[d.typeLocation]}` : ''}
               </Text>
@@ -263,29 +294,21 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
         </View>
       )}
 
-      <View style={[s.box, { marginTop: 8 }]}>
-        <Text style={s.h3}>{t.niveaux[b.niveau]}</Text>
-        <Text>{t.niveauxDesc[b.niveau]}</Text>
-        {b.renovation_egk && <Text style={[s.badge, { marginTop: 5, backgroundColor: C.lavande, color: C.indigo }]}>{t.renovationEgk}</Text>}
-        {dpe && dpe.niveau !== 'ok' && d.lang === 'fr' && <Text style={{ marginTop: 5, color: C.corail, fontSize: 8.5 }}>{dpe.message}</Text>}
-      </View>
+      {!sideBySide && travauxBox(8, 0)}
 
       {b.note ? (
-        <View style={[s.box, { marginTop: 8, borderLeftWidth: 3, borderLeftColor: C.indigo }]}>
-          <Text style={s.h3}>{t.note}</Text>
+        <View style={[s.box, { marginTop: 8, borderLeftWidth: 3, borderLeftColor: C.indigo }]} wrap={false}>
+          <Text style={[s.h3, { fontSize: z(11) }]}>{t.note}</Text>
           <Text>{b.note}</Text>
         </View>
       ) : null}
       {d.biens.length === 1 && (
-        <View style={[s.between, { marginTop: 10, alignItems: 'flex-end' }]} wrap={false}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={[s.muted, { fontSize: 7.5 }]}>{t.avertissement}</Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ fontWeight: 700 }}>{d.consultant.nom} · EGK Consulting</Text>
-            {d.consultant.telephone ? <Text style={s.muted}>{d.consultant.telephone}</Text> : null}
-            {d.consultant.email ? <Text style={s.muted}>{d.consultant.email}</Text> : null}
-          </View>
+        <View style={{ marginTop: 8 }} wrap={false}>
+          <Text style={{ fontSize: z(8.5) }}>
+            <Text style={{ fontWeight: 700 }}>{`${d.consultant.nom} · EGK Consulting`}</Text>
+            {[d.consultant.telephone, d.consultant.email].filter(Boolean).map((v) => `  ·  ${v}`).join('')}
+          </Text>
+          <Text style={[s.muted, { fontSize: 7, marginTop: 2 }]}>{t.avertissement}</Text>
         </View>
       )}
       <Footer d={d} t={t} />
