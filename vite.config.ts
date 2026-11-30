@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
 // Adresse publique : https://etiennegrassot.github.io/egk-dossier/
 export default defineConfig({
   base: '/egk-dossier/',
+  // Compatibilité avec les iPhone qui ne sont pas sur la toute dernière version d'iOS.
+  build: { target: ['es2020', 'safari15'] },
   plugins: [
     react(),
     tailwindcss(),
@@ -37,7 +39,16 @@ export default defineConfig({
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         // Écrans de démarrage iOS : lus par iOS à l'installation, inutile de les précacher.
-        globIgnores: ['splash/**'],
+        // Le convertisseur HEIC (1,3 Mo) n'est pas téléchargé à l'installation : il alourdirait
+        // le premier lancement sur réseau faible. Il est mis en cache la première fois qu'il sert.
+        globIgnores: ['splash/**', '**/heic2any-*.js'],
+        runtimeCaching: [
+          {
+            urlPattern: /heic2any-.*\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'egk-heic', expiration: { maxEntries: 2 } },
+          },
+        ],
       },
     }),
   ],

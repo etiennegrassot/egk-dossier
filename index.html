@@ -18,7 +18,32 @@
     <title>EGK Dossier</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Écran de démarrage affiché tant que l'application charge (remplacé par React). -->
+    <div id="root">
+      <div id="boot" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#3F3A96;color:#fff;font:16px -apple-system,system-ui,sans-serif;text-align:center;padding:24px">
+        <img src="/icons/pwa-192x192.png" alt="" width="96" height="96" style="border-radius:22px;background:#fff" />
+        <div id="boot-msg">Chargement…</div>
+        <button id="boot-retry" onclick="location.reload()" style="display:none;min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#3F3A96;font-weight:600;font-size:15px">Recharger</button>
+      </div>
+    </div>
+    <script>
+      // Diagnostic : jamais d'écran blanc. Si le chargement est lent ou échoue, on l'explique.
+      ;(function () {
+        function show(msg) {
+          var m = document.getElementById('boot-msg')
+          var r = document.getElementById('boot-retry')
+          if (!m) return
+          m.textContent = msg
+          if (r) r.style.display = 'inline-block'
+        }
+        window.addEventListener('error', function (e) {
+          show('Erreur au démarrage : ' + (e.message || 'inconnue') + '. Vérifiez que l’iPhone est à jour (Réglages › Général › Mise à jour).')
+        })
+        setTimeout(function () {
+          show('Le chargement est lent. Le premier lancement nécessite une connexion correcte (Wi-Fi ou 4G/5G stable) ; ensuite l’application fonctionne hors connexion.')
+        }, 15000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
