@@ -45,9 +45,7 @@ const signed = (n: number, t: Texts) => `${n > 0 ? '+' : ''}${fp(n, t)}`
 function Footer({ d, t }: { d: DossierData; t: Texts }) {
   return (
     <View style={s.footer} fixed>
-      <Text>
-        EGK Consulting · {t.dossier} · {d.clientNom}
-      </Text>
+      <Text>{`EGK Consulting · ${d.biens.length === 1 ? (d.biens[0]?.intitule ?? '') : `${t.dossier} · ${d.clientNom}`}`}</Text>
       <Text render={({ pageNumber, totalPages }) => `${t.page} ${pageNumber} / ${totalPages}`} />
     </View>
   )
@@ -161,10 +159,12 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
     <Page size="A4" style={s.page}>
       <View style={s.between}>
         <View style={{ flex: 1 }}>
-          <Text style={[s.muted, { fontSize: 8.5 }]}>
-            {t.bien} {i + 1}
-            {b.id === d.reco?.id ? `  ·  ${t.recommande}` : ''}
-          </Text>
+          {d.biens.length > 1 && (
+            <Text style={[s.muted, { fontSize: 8.5 }]}>
+              {t.bien} {i + 1}
+              {b.id === d.reco?.id ? `  ·  ${t.recommande}` : ''}
+            </Text>
+          )}
           <Text style={[s.h2, { fontSize: 18, marginBottom: 2 }]}>{b.intitule}</Text>
           {lieu ? <Text style={s.muted}>{lieu}</Text> : null}
           <Text style={[s.muted, { marginTop: 2 }]}>{details.join(' · ')}</Text>
@@ -276,6 +276,18 @@ function BienPage({ b, i, d, t }: { b: DossierBien; i: number; d: DossierData; t
           <Text>{b.note}</Text>
         </View>
       ) : null}
+      {d.biens.length === 1 && (
+        <View style={[s.between, { marginTop: 10, alignItems: 'flex-end' }]} wrap={false}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[s.muted, { fontSize: 7.5 }]}>{t.avertissement}</Text>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={{ fontWeight: 700 }}>{d.consultant.nom} · EGK Consulting</Text>
+            {d.consultant.telephone ? <Text style={s.muted}>{d.consultant.telephone}</Text> : null}
+            {d.consultant.email ? <Text style={s.muted}>{d.consultant.email}</Text> : null}
+          </View>
+        </View>
+      )}
       <Footer d={d} t={t} />
     </Page>
   )
@@ -376,18 +388,6 @@ export function DossierDocument({ d }: { d: DossierData }) {
         <BienPage key={b.id} b={b} i={i} d={d} t={t} />
       ))}
       {!single && <Summary d={d} t={t} />}
-      {single && (
-        <Page size="A4" style={s.page}>
-          <Contact d={d} t={t} />
-          <View style={[s.box, { marginTop: 12 }]}>
-            <Text style={s.h3}>{t.hypotheses}</Text>
-            <Text>• {t.hypoNotaire(fp(d.hypotheses.notaire_pct, t))}</Text>
-            <Text>• {t.hypoTravaux(fp(d.hypotheses.aleas_pct, t))}</Text>
-            <Text style={[s.muted, { marginTop: 6, fontSize: 8 }]}>{t.avertissement}</Text>
-          </View>
-          <Footer d={d} t={t} />
-        </Page>
-      )}
     </Document>
   )
 }

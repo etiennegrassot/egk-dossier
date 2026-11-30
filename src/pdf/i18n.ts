@@ -80,8 +80,9 @@ export const T = {
     },
     typeLocation: { bail_mobilite: 'Bail mobilité', meuble_classique: 'Meublé classique' },
     fichier: 'Dossier',
+    ficheNom: 'Fiche',
     message: (prenom: string, n: number, signature: string) =>
-      `Bonjour ${prenom},\n\nVous trouverez ci-joint le dossier ${n > 1 ? `des ${n} biens que nous avons sélectionnés` : 'du bien que nous avons sélectionné'} pour vous, avec notre analyse et les chiffres clés.\n\nJe reste à votre disposition pour en parler ou organiser une visite.\n\nBien cordialement,\n${signature}`,
+      `Bonjour ${prenom},\n\nVous trouverez ci-joint ${n > 1 ? `le dossier des ${n} biens que nous avons sélectionnés` : 'la fiche du bien que nous avons sélectionné'} pour vous, avec notre analyse et les chiffres clés.\n\nJe reste à votre disposition pour en parler ou organiser une visite.\n\nBien cordialement,\n${signature}`,
     sujet: 'Votre dossier d’acquisition EGK Consulting',
   },
   en: {
@@ -162,8 +163,9 @@ export const T = {
     },
     typeLocation: { bail_mobilite: 'Mobility lease', meuble_classique: 'Furnished let' },
     fichier: 'File',
+    ficheNom: 'Property',
     message: (prenom: string, n: number, signature: string) =>
-      `Dear ${prenom},\n\nPlease find attached the file for the ${n > 1 ? `${n} properties` : 'property'} we have selected for you, with our analysis and key figures.\n\nI remain at your disposal to discuss it or arrange a viewing.\n\nKind regards,\n${signature}`,
+      `Dear ${prenom},\n\nPlease find attached ${n > 1 ? `the file for the ${n} properties` : 'the details of the property'} we have selected for you, with our analysis and key figures.\n\nI remain at your disposal to discuss it or arrange a viewing.\n\nKind regards,\n${signature}`,
     sujet: 'Your EGK Consulting acquisition file',
   },
 } as const
@@ -171,13 +173,19 @@ export const T = {
 export type Texts = (typeof T)[Lang]
 
 /** Nom de fichier sûr : « EGK_Dossier_Roger_2026-11-30.pdf ». */
-export function fileName(lang: Lang, client: string, date = new Date()): string {
-  const safe = client
+const safeName = (v: string) =>
+  v
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_|_$/g, '')
-  return `EGK_${T[lang].fichier}_${safe || 'client'}_${date.toISOString().slice(0, 10)}.pdf`
+    .slice(0, 40)
+
+/** « EGK_Dossier_Roger_2026-11-30.pdf » ; fiche seule : « EGK_Fiche_La_Muette_avenue_Mozart_2026-11-30.pdf ». */
+export function fileName(lang: Lang, client: string, date = new Date(), bien?: string): string {
+  const d = date.toISOString().slice(0, 10)
+  if (bien) return `EGK_${T[lang].ficheNom}_${safeName(bien) || 'bien'}_${d}.pdf`
+  return `EGK_${T[lang].fichier}_${safeName(client) || 'client'}_${d}.pdf`
 }
 
 /** Prénom pour le message : premier mot du nom saisi. */

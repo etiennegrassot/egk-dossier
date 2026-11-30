@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import logoUrl from '../../../assets-src/logo-egk.jpg'
 import { newId } from '../../db/repo'
 import { db, type Client, type Envoi, type Mission } from '../../db/schema'
@@ -19,9 +19,13 @@ export function waNumber(tel: string): string {
   return d
 }
 
+const canShareFile = (f: File) => typeof navigator.canShare === 'function' && navigator.canShare({ files: [f] })
+
 /**
- * Envoi au client : on choisit les biens, la langue et l'affichage des honoraires, le PDF est généré
- * sur le téléphone, puis partagé (feuille de partage native) ou envoyé par WhatsApp / e-mail.
+ * Envoi au client.
+ * - Dossier : on choisit les biens, la langue et l'affichage des honoraires, puis on crée le PDF.
+ * - Fiche seule (un bien) : le PDF, sans honoraires, se prépare dès l'ouverture ; un geste pour partager.
+ * L'action principale reste toujours visible en bas de la fenêtre.
  */
 export function SendSheet({
   open,
@@ -35,15 +39,16 @@ export function SendSheet({
   onClose: () => void
   client: Client
   mission: Mission
-  /** Biens cochés à l'ouverture (sinon : ceux marqués « à envoyer »). */
+  /** Un seul bien : envoi de la fiche seule. */
   preselect?: string[]
   onSent: (msg: string) => void
 }) {
+  const single = preselect?.length === 1
   const settings = useLiveQuery(() => db.settings.get('main'))
   const props = useLiveQuery(() => db.properties.where('mission_id').equals(mission.id).sortBy('rang'), [mission.id])
   const [ids, setIds] = useState<Set<string>>(new Set())
   const [lang, setLang] = useState<Lang>(client.langue)
-  const [showFees, setShowFees] = useState(true)
+  const [showFees, setShowFees] = useState(!single)
   const [message, setMessage] = useState('')
   const [edited, setEdited] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -55,6 +60,7 @@ export function SendSheet({
     if (!open || !props) return
     setIds(new Set(preselect ?? props.filter((p) => p.selectionne_pour_envoi && p.statut !== 'ecarte').map((p) => p.id)))
     setLang(client.langue)
+    setShowFees(!single)
     setEdited(false)
     setReady(null)
     setError(null)
@@ -67,15 +73,14 @@ export function SendSheet({
     if (!edited) setMessage(defaultMessage)
   }, [defaultMessage, edited])
 
-  // Libère l'URL du PDF.
   useEffect(() => () => {
     if (ready) URL.revokeObjectURL(ready.url)
   }, [ready])
 
   const valid = (props ?? []).filter((p) => p.surface > 0 && p.prix > 0)
-  const canShareFiles = (f: File) => typeof navigator.canShare === 'function' && navigator.canShare({ files: [f] })
+  const bien = single ? valid.find((p) => p.id === preselect?.[0]) : undefined
 
-  const generate = async () => {
+  const generate = useCallback(async () => {
     if (!settings || ids.size === 0) return
     setBusy(true)
     setError(null)
@@ -83,14 +88,23 @@ export function SendSheet({
       const data = await buildDossier(db, { client, mission, settings, propertyIds: [...ids], lang, showFees, logoUrl })
       const { renderDossier } = await import('../../pdf/generate')
       const blob = await renderDossier(data)
-      const file = new File([blob], fileName(lang, client.nom), { type: 'application/pdf' })
+      const file = new File([blob], fileName(lang, client.nom, new Date(), single ? data.biens[0]?.intitule : undefined), { type: 'application/pdf' })
       setReady({ file, url: URL.createObjectURL(file), version: versionChiffres(data), ids: data.biens.map((b) => b.id) })
     } catch (e) {
-      setError(`Le PDF n’a pas pu être créé (${e instanceof Error ? e.message : 'erreur inconnue'}).`)
+      setError(
+        navigator.onLine
+          ? `Le PDF n’a pas pu être créé (${e instanceof Error ? e.message : 'erreur inconnue'}).`
+          : 'Le PDF n’a pas pu être créé : le générateur n’est pas encore enregistré sur ce téléphone. Ouvrez l’application une fois avec du réseau.',
+      )
     } finally {
       setBusy(false)
     }
-  }
+  }, [settings, ids, client, mission, lang, showFees, single])
+
+  // Fiche seule : préparation automatique (et à chaque changement de langue).
+  useEffect(() => {
+    if (open && single && settings && ids.size === 1 && !ready && !busy && !error) void generate()
+  }, [open, single, settings, ids, ready, busy, error, generate])
 
   const record = async (canal: Envoi['canal']) => {
     if (!ready) return
@@ -102,117 +116,152 @@ export function SendSheet({
     try {
       await navigator.share({ files: [ready.file], title: T[lang].sujet, text: message })
       await record('partage')
-      onSent('Dossier envoyé ✓')
+      onSent(single ? 'Fiche envoyée ✓' : 'Dossier envoyé ✓')
       onClose()
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') setError('Le partage a échoué. Utilisez le téléchargement ci-dessous.')
+      if ((e as Error)?.name !== 'AbortError') setError('Le partage a échoué. Utilisez « Télécharger », WhatsApp ou e-mail ci-dessous.')
     }
   }
 
-  const hint = lang === 'fr' ? '\n\n(Le dossier PDF est joint à ce message.)' : '\n\n(The PDF file is attached to this message.)'
+  const hint = lang === 'fr' ? '\n\n(Le PDF est joint à ce message.)' : '\n\n(The PDF file is attached to this message.)'
   const waHref = `https://wa.me/${client.telephone ? waNumber(client.telephone) : ''}?text=${encodeURIComponent(message)}`
   const mailHref = `mailto:${encodeURIComponent(client.email)}?subject=${encodeURIComponent(T[lang].sujet)}&body=${encodeURIComponent(message + hint)}`
+  const shareable = ready ? canShareFile(ready.file) : false
+  const label = single ? 'la fiche' : 'le dossier'
+
+  const footer = ready ? (
+    <div className="space-y-2">
+      {shareable ? (
+        <Button block onClick={() => void share()}>
+          Partager {label} (WhatsApp, Mail…)
+        </Button>
+      ) : (
+        <a href={ready.url} download={ready.file.name} onClick={() => void record('telechargement')} className="flex min-h-11 items-center justify-center rounded-xl bg-indigo-egk text-sm font-medium text-white">
+          Télécharger le PDF
+        </a>
+      )}
+      <div className="grid grid-cols-3 gap-2 text-sm">
+        {shareable && (
+          <a href={ready.url} download={ready.file.name} onClick={() => void record('telechargement')} className="flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)]">
+            PDF
+          </a>
+        )}
+        <a href={waHref} target="_blank" rel="noopener noreferrer" onClick={() => void record('whatsapp')} className="flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)]">
+          WhatsApp
+        </a>
+        <a href={mailHref} onClick={() => void record('email')} className="flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)]">
+          E-mail
+        </a>
+      </div>
+    </div>
+  ) : (
+    <Button block disabled={busy || ids.size === 0 || single} onClick={() => void generate()}>
+      {busy || single ? (error ? 'Échec de la préparation' : `Préparation de ${label}…`) : `Créer le dossier PDF (${ids.size} bien${ids.size > 1 ? 's' : ''})`}
+    </Button>
+  )
 
   return (
-    <Sheet open={open} title="Envoyer au client" onClose={onClose}>
-      {!ready ? (
-        <div className="space-y-4">
-          <div>
-            <p className="mb-1 text-sm font-medium text-[var(--muted)]">Biens à inclure</p>
-            {valid.length === 0 && <p className="text-sm text-corail">Aucun bien complet (surface et prix) dans cette mission.</p>}
-            <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
-              {valid.map((p) => {
-                const on = ids.has(p.id)
-                return (
-                  <li key={p.id}>
-                    <button
-                      className="flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                      onClick={() =>
-                        setIds((s) => {
-                          const n = new Set(s)
-                          if (on) n.delete(p.id)
-                          else n.add(p.id)
-                          return n
-                        })
-                      }
-                      aria-pressed={on}
-                    >
-                      <span className={`flex size-6 shrink-0 items-center justify-center rounded-md border-2 ${on ? 'border-indigo-egk bg-indigo-egk text-white' : 'border-[var(--border)]'}`}>{on ? '✓' : ''}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm">{p.intitule}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-          <Segmented label="Langue du dossier" value={lang} onChange={setLang} options={[{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }]} />
-          <Toggle label="Afficher les honoraires EGK" hint={showFees ? 'Inclus dans le coût total et détaillés' : 'Coût présenté hors honoraires'} checked={showFees} onChange={setShowFees} />
-          <div>
-            <label htmlFor="send-msg" className="mb-1 block text-sm font-medium text-[var(--muted)]">
-              Message d’accompagnement
-            </label>
-            <textarea
-              id="send-msg"
-              value={message}
-              onChange={(e) => {
-                setEdited(true)
-                setMessage(e.target.value)
-              }}
-              rows={7}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-base outline-none focus:border-indigo-egk"
-            />
-          </div>
-          {error && <p className="text-sm text-corail">{error}</p>}
-          <Button block disabled={busy || ids.size === 0} onClick={() => void generate()}>
-            {busy ? 'Création du dossier…' : `Créer le dossier PDF (${ids.size} bien${ids.size > 1 ? 's' : ''})`}
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
+    <Sheet open={open} title={single ? 'Envoyer la fiche' : 'Envoyer au client'} onClose={onClose} footer={footer}>
+      <div className="space-y-4">
+        {single ? (
           <div className="rounded-xl bg-[var(--accent-soft)] p-3 text-sm">
-            <p className="font-medium">Dossier prêt ✓</p>
+            <p className="font-medium">{bien?.intitule ?? 'Bien'}</p>
+            <p className="text-[var(--muted)]">Fiche d’une page, sans les honoraires EGK.</p>
+          </div>
+        ) : (
+          !ready && (
+            <div>
+              <p className="mb-1 text-sm font-medium text-[var(--muted)]">Biens à inclure</p>
+              {valid.length === 0 && <p className="text-sm text-corail">Aucun bien complet (surface et prix) dans cette mission.</p>}
+              <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+                {valid.map((p) => {
+                  const on = ids.has(p.id)
+                  return (
+                    <li key={p.id}>
+                      <button
+                        className="flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                        onClick={() =>
+                          setIds((s) => {
+                            const n = new Set(s)
+                            if (on) n.delete(p.id)
+                            else n.add(p.id)
+                            return n
+                          })
+                        }
+                        aria-pressed={on}
+                      >
+                        <span className={`flex size-6 shrink-0 items-center justify-center rounded-md border-2 ${on ? 'border-indigo-egk bg-indigo-egk text-white' : 'border-[var(--border)]'}`}>{on ? '✓' : ''}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm">{p.intitule}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        )}
+
+        {(single || !ready) && (
+          <Segmented
+            label={single ? 'Langue de la fiche' : 'Langue du dossier'}
+            value={lang}
+            onChange={(v) => {
+              setLang(v)
+              setReady(null)
+              setError(null)
+            }}
+            options={[
+              { value: 'fr', label: 'Français' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        )}
+        {!single && !ready && (
+          <Toggle label="Afficher les honoraires EGK" hint={showFees ? 'Inclus dans le coût total et détaillés' : 'Coût présenté hors honoraires'} checked={showFees} onChange={setShowFees} />
+        )}
+
+        {ready && (
+          <div className="rounded-xl border border-vert/40 bg-vert/10 p-3 text-sm">
+            <p className="font-medium text-vert">{single ? 'Fiche prête ✓' : 'Dossier prêt ✓'}</p>
             <p className="text-[var(--muted)]">
-              {ready.file.name} · {(ready.file.size / 1024 / 1024).toFixed(1).replace('.', ',')} Mo
+              {ready.file.name} · {ready.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(ready.file.size / 1024))} Ko` : `${(ready.file.size / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`}
             </p>
+            {!shareable && <p className="mt-1 text-[var(--muted)]">Téléchargez le PDF, puis joignez-le au message WhatsApp ou à l’e-mail.</p>}
           </div>
-          {canShareFiles(ready.file) ? (
-            <Button block onClick={() => void share()}>
-              Partager (WhatsApp, Mail, Messages…)
-            </Button>
-          ) : (
-            <p className="text-sm text-[var(--muted)]">
-              Ce téléphone ne permet pas de partager un fichier directement. Téléchargez le PDF, puis joignez-le au message WhatsApp ou à l’e-mail.
-            </p>
-          )}
-          <a
-            href={ready.url}
-            download={ready.file.name}
-            onClick={() => void record('telechargement')}
-            className="flex min-h-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-sm font-medium text-indigo-egk dark:text-[#c9c5ff]"
-          >
-            Télécharger le PDF
-          </a>
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={waHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => void record('whatsapp')}
-              className="flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)] text-sm font-medium"
-            >
-              WhatsApp
-            </a>
-            <a href={mailHref} onClick={() => void record('email')} className="flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)] text-sm font-medium">
-              E-mail
-            </a>
+        )}
+        {error && (
+          <div className="rounded-xl border border-corail/40 bg-corail/10 p-3 text-sm">
+            <p className="text-corail">{error}</p>
+            {!ready && (
+              <Button variant="secondary" className="mt-2" onClick={() => void generate()}>
+                Réessayer
+              </Button>
+            )}
           </div>
-          <p className="text-xs text-[var(--muted)]">WhatsApp et e-mail ouvrent le message pré-rempli : pensez à y joindre le PDF téléchargé.</p>
-          {error && <p className="text-sm text-corail">{error}</p>}
+        )}
+
+        <div>
+          <label htmlFor="send-msg" className="mb-1 block text-sm font-medium text-[var(--muted)]">
+            Message d’accompagnement
+          </label>
+          <textarea
+            id="send-msg"
+            value={message}
+            onChange={(e) => {
+              setEdited(true)
+              setMessage(e.target.value)
+            }}
+            rows={single ? 5 : 7}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-base outline-none focus:border-indigo-egk"
+          />
+        </div>
+
+        {ready && !single && (
           <Button variant="ghost" block onClick={() => setReady(null)}>
             ← Modifier le dossier
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </Sheet>
   )
 }

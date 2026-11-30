@@ -18,7 +18,7 @@ export function UpdatePrompt() {
 
   if (!needRefresh && !offlineReady) return null
   return (
-    <div className="fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-50 flex items-center gap-3 rounded-2xl bg-indigo-egk p-3 pl-4 text-white shadow-lg">
+    <div className="fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[45] flex items-center gap-3 rounded-2xl bg-indigo-egk p-3 pl-4 text-white shadow-lg">
       <p className="flex-1 text-sm">
         {needRefresh ? 'Nouvelle version disponible.' : 'Application prête hors connexion.'}
       </p>

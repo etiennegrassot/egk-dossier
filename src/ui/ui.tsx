@@ -287,7 +287,7 @@ export function Toggle({ label, checked, onChange, hint }: { label: string; chec
 /* ------------------------------------------------------------------ */
 
 /** Feuille modale (plein écran sur téléphone, centrée sur ordinateur). */
-export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ open, title, onClose, children, footer }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   useEffect(() => {
     if (!open) return
     const prev = document.body.style.overflow
@@ -301,7 +301,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
   }, [open, onClose])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -315,7 +315,9 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
             ×
           </button>
         </header>
-        <div className="overflow-y-auto px-4 py-4">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-4 py-4">{children}</div>
+        {/* Action principale toujours visible, même si le contenu défile. */}
+        {footer && <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-3">{footer}</div>}
       </div>
     </div>
   )
