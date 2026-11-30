@@ -9,6 +9,7 @@ import type { MissionForm } from '../../domain/schemas'
 import { formatEur, formatPct } from '../../lib/format'
 import { navigate } from '../../router/hashRouter'
 import { Badge, Button, Card, ConfirmDialog, Empty, SectionTitle } from '../../ui/ui'
+import { ImportListingSheet } from '../property/ImportListingSheet'
 import { PropertyCard } from '../property/PropertyCard'
 import { usePhotoUrls } from '../property/usePhotoUrls'
 import { ClientFormSheet } from './ClientFormSheet'
@@ -42,6 +43,7 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
   }, [firstPhotos, photoUrls])
 
   const [editClient, setEditClient] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [missionSheet, setMissionSheet] = useState<{ initial: MissionForm; mission?: Mission } | null>(null)
   const [confirmMissionDelete, setConfirmMissionDelete] = useState<Mission | null>(null)
@@ -172,20 +174,20 @@ export function ClientPage({ id, missionId }: { id: string; missionId?: string }
             </Card>
           )}
 
-          <SectionTitle
-            action={
-              <Button
-                onClick={async () => {
-                  const pid = await createProperty(db, mission.id)
-                  navigate({ name: 'bien', id: pid })
-                }}
-              >
-                + Ajouter un bien
-              </Button>
-            }
-          >
-            Biens ({computed.rows.length})
-          </SectionTitle>
+          <SectionTitle>Biens ({computed.rows.length})</SectionTitle>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <Button onClick={() => setImporting(true)}>Depuis une annonce</Button>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                const pid = await createProperty(db, mission.id)
+                navigate({ name: 'bien', id: pid })
+              }}
+            >
+              Saisie manuelle
+            </Button>
+          </div>
+          <ImportListingSheet open={importing} missionId={mission.id} onClose={() => setImporting(false)} />
           {computed.rows.length === 0 ? (
             <Empty title="Aucun bien">
               <p>Ajoutez un bien pendant ou après la visite.</p>
