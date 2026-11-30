@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Urbanist', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-indigo-egk: #3f3a96;
+  --color-indigo-egk-dark: #2e2a73;
+  --color-lavande: #ecebfa;
+  --color-corail: #f0764a;
+  --color-vert: #2f7d5b;
+}
+
+/* Jetons de surface : clair / sombre */
+:root {
+  --bg: #f7f7fc;
+  --surface: #ffffff;
+  --text: #1c1b33;
+  --muted: #64627e;
+  --border: #e3e2f2;
+  --accent-soft: #ecebfa;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12111f;
+    --surface: #1d1c30;
+    --text: #f1f0fb;
+    --muted: #a3a1c0;
+    --border: #2f2d4a;
+    --accent-soft: #2a2752;
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}

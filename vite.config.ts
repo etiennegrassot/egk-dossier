@@ -1,0 +1,45 @@
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      includeAssets: ['icons/favicon.ico', 'icons/apple-touch-icon-180x180.png'],
+      manifest: {
+        name: 'EGK Dossier Acquisition',
+        short_name: 'EGK Dossier',
+        description: 'Dossiers d’acquisition EGK Consulting',
+        lang: 'fr',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'portrait',
+        theme_color: '#3F3A96',
+        background_color: '#ffffff',
+        icons: [
+          { src: 'icons/pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'icons/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // Tout est mis en cache, polices comprises : l'app marche en mode avion.
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg}'],
+        navigateFallback: '/index.html',
+        cleanupOutdatedCaches: true,
+        // Écrans de démarrage iOS : lus par iOS à l'installation, inutile de les précacher.
+        globIgnores: ['splash/**'],
+      },
+    }),
+  ],
+  test: {
+    include: ['src/**/*.test.ts'],
+  },
+})
