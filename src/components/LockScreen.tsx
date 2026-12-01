@@ -17,6 +17,8 @@ export function useLock(settings: Settings | undefined) {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
+  // Sans code, l'application est ouverte : activer un code pendant la session ne la verrouille pas aussitôt.
+  if (settings && !settings.lock && !unlocked) setUnlocked(true)
   const locked = !!settings?.lock && !unlocked
   return { locked, unlock: () => setUnlocked(true) }
 }

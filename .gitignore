@@ -27,3 +27,7 @@ dist-ssr
 *.egk
 *.pdf
 .claude/settings.local.json
+
+# Rapports des tests de bout en bout
+test-results
+playwright-report

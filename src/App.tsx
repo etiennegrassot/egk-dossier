@@ -7,7 +7,7 @@ import { TabBar, type Tab } from './components/TabBar'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { ClientPage } from './features/clients/ClientPage'
 import { ClientsPage } from './features/clients/ClientsPage'
-import { EngineCheck } from './features/demo/EngineCheck'
+import { FeesPage } from './features/fees/FeesPage'
 import { PropertyPage } from './features/property/PropertyPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { navigate, useRoute, type Route } from './router/hashRouter'
@@ -59,12 +59,7 @@ export default function App() {
         {route.name === 'clients' && <ClientsPage />}
         {route.name === 'client' && <ClientPage id={route.id} missionId={route.mission} />}
         {route.name === 'bien' && <PropertyPage id={route.id} />}
-        {route.name === 'honoraires' && (
-          <div className="space-y-3">
-            <p className="text-sm text-[var(--muted)]">Le simulateur comparant les modèles A/B/C arrive au lot 5. En attendant, contrôle du moteur :</p>
-            <EngineCheck />
-          </div>
-        )}
+        {route.name === 'honoraires' && <FeesPage />}
         {route.name === 'reglages' && <SettingsPage />}
       </main>
 

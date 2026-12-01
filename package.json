@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "icons": "pwa-assets-generator && rm -f assets-src/apple-splash-landscape-*.png && mkdir -p public/icons public/splash && mv assets-src/apple-splash-portrait-*.png public/splash/ && mv assets-src/pwa-*.png assets-src/maskable-*.png assets-src/apple-touch-*.png assets-src/favicon.ico public/icons/",
-    "deploy": "npm test && npm run build && find dist -name \"* [0-9].*\" -delete && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.postBuffer GIT_CONFIG_VALUE_0=524288000 gh-pages -d dist --dotfiles -m \"Publication\""
+    "deploy": "npm test && npm run build && find dist -name \"* [0-9].*\" -delete && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.postBuffer GIT_CONFIG_VALUE_0=524288000 gh-pages -d dist --dotfiles -m \"Publication\"",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
